@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manga Hub</title>
+  <link rel="stylesheet" href="style.css">
+  </head>
+  
+<body>
+  <header>
+    <h1>Manga Hub</h1>
+
+    <nav>
+      <a href="#">All Manga</a>
+      <a href="#">App</a>
+
+      <a href="/login" id="login-btn" style="display:none;">Login</a>
+      <a href="/logout" id="logout-btn" style="display:none;">Logout</a>
+
+  <span class="hamburger" onclick="toggleSidebar()">&#9776;</span>
+    </nav>
+  </header>
+  <!-- <input type="text" id="search-input" placeholder="Search Manga"> -->
+<div id="sidebar" class="sidebar">
+  <span class="close-btn" onclick="toggleSidebar()">&times;</span>
+  <a href="/">Home</a>
+  <a href="/watchlist.html">My Manga List</a>
+</div>
+  <div class="browse-bar">
+    <button>BROWSE ALL MANGA</button>
+    <input type="text" id="search-input" placeholder="Search Manga">
+  </div>
+
+ <main>
+  <div class="section-title">POPULAR MANGA DAILY</div>
+
+  <div class="manga-grid">
+
+    <div class="manga-card" onclick="window.location.href='/manga.html?id=cong-moshi-jueqi'">
+      <img src="cover1.jpg" alt="Cong Moshi Jueqi">
+      <h3>Cong Moshi Jueqi</h3>
+     <p id="cong-moshi-jueqi-views">Loading views...</p>
+    </div>
+
+    <div class="manga-card" onclick="window.location.href='/manga.html?id=wu-lian-dianfeng'">
+      <img src="cover2.jpg" alt="Wu Lian Dianfeng">
+      <h3>Wu Lian Dianfeng</h3>
+      <p id="wu-lian-dianfeng-views">Loading views...</p>
+    </div>
+
+    <div class="manga-card" onclick="window.location.href='/manga.html?id=jujutsu-kaisen'">
+      <img src="cover3.jpg" alt="Jujutsu Kaisen">
+      <h3>Jujutsu Kaisen</h3>
+     <p id="jujutsu-kaisen-views">Loading views...</p>
+    </div>
+
+    <div class="manga-card" onclick="window.location.href='/manga.html?id=the-swordman'">
+      <img src="cover4.jpg" alt="The Swordman">
+      <h3>The Swordman</h3>
+      <p id="the-swordman-views">Loading views...</p>
+    </div>
+
+  </div>
+</main>
+
+  <script>
+  window.addEventListener("DOMContentLoaded", () => {
+    async function checkLoginStatus() {
+      try {
+        const res = await fetch("/auth-status");
+        const data = await res.json();
+
+        const loginBtn = document.getElementById("login-btn");
+        const logoutBtn = document.getElementById("logout-btn");
+
+        if (data.loggedIn) {
+          loginBtn.style.display = "none";
+          logoutBtn.style.display = "inline-block";
+        } else {
+          loginBtn.style.display = "inline-block";
+          logoutBtn.style.display = "none";
+        }
+      } catch (err) {
+        console.error("Error checking auth status:", err);
+      }
+    }
+
+    checkLoginStatus();
+  });
+</script>
+<script>
+  const searchInput = document.getElementById("search-input");
+
+  searchInput.addEventListener("input", function () {
+    const searchValue = this.value.toLowerCase();
+    const mangaCards = document.querySelectorAll(".manga-card");
+
+    mangaCards.forEach(card => {
+      const title = card.querySelector("h3").textContent.toLowerCase();
+
+      if (title.includes(searchValue)) {
+        card.style.display = "block";
+      } else {
+        card.style.display = "none";
+      }
+    });
+  });
+</script>
+<script>
+  function toggleSidebar() {
+    const sidebar = document.getElementById("sidebar");
+    sidebar.classList.toggle("active");
+  }
+</script>
+<script>
+  async function loadViews() {
+    const mangaIds = [
+      "cong-moshi-jueqi",
+      "wu-lian-dianfeng",
+      "jujutsu-kaisen",
+      "the-swordman"
+    ];
+
+    for (const id of mangaIds) {
+      const res = await fetch(`/views/${id}`);
+      const data = await res.json();
+
+      let formattedViews = data.views;
+
+      if (data.views >= 1000000) {
+        formattedViews = (data.views / 1000000).toFixed(2) + "m";
+      } else if (data.views >= 1000) {
+        formattedViews = (data.views / 1000).toFixed(2) + "k";
+      }
+
+      const viewElement = document.getElementById(`${id}-views`);
+      if (viewElement) {
+        viewElement.textContent = `${formattedViews} views`;
+      }
+    }
+  }
+
+  loadViews();
+</script>
+</body>
+</html>

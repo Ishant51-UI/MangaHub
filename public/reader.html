@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manga Reader</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="reader-body">
+
+  <header>
+    <h1>Manga Hub</h1>
+
+    <nav>
+      <a href="/">Home</a>
+      <a href="/watchlist.html">My Manga List</a>
+    </nav>
+  </header>
+  <div class="reader-top-bar">
+    <button onclick="history.back()" class="reader-btn">← Back</button>
+    <h2 id="reader-title"></h2>
+    <button onclick="window.scrollTo({ top: 0, behavior: 'smooth' })" class="reader-btn">↑ Top</button>
+  </div>
+
+  <div class="chapter-navigation">
+    <button id="prev-chapter-btn" class="chapter-btn">Previous Chapter</button>
+    <button id="next-chapter-btn" class="chapter-btn">Next Chapter</button>
+  </div>
+
+  <div class="reader-container">
+    <div class="reader-pages" id="reader-pages"></div>
+  </div>
+
+  <div class="reader-footer">
+    <p>You reached the end of the chapter</p>
+    <div class="footer-buttons">
+      <button onclick="window.scrollTo({ top: 0, behavior: 'smooth' })" class="reader-btn">Back To Top</button>
+      <button id="next-footer-btn" class="reader-btn">Next Chapter</button>
+    </div>
+  </div>
+  <div class="reader-container">
+    <h2 id="reader-title"></h2>
+
+    <div class="reader-pages" id="reader-pages"></div>
+  </div>
+
+  <script>
+const params = new URLSearchParams(window.location.search);
+const mangaId = params.get("id");
+const chapterId = params.get("chapter");
+
+fetch(`/api/manga/${mangaId}/chapter/${chapterId}`)
+  .then(res => res.json())
+  .then(data => {
+    document.getElementById("reader-title").textContent =
+      `${data.title} - Chapter ${data.chapter}`;
+
+    const container = document.getElementById("reader-pages");
+
+    if (!data.pages || data.pages.length === 0) {
+      container.innerHTML = "<p>No pages found for this chapter.</p>";
+      return;
+    }
+
+    data.pages.forEach(page => {
+      container.innerHTML += `
+        <img src="${page.image_path}" class="reader-image" alt="Manga Page">
+      `;
+    });
+
+    fetch('/increment-view', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ mangaId })
+    });
+  })
+  .catch(err => {
+    console.log(err);
+    document.getElementById("reader-title").textContent = "Chapter Not Found";
+  });
+</script>
+<script>
+const prevBtn = document.getElementById('prev-chapter-btn');
+const nextBtn = document.getElementById('next-chapter-btn');
+const nextFooterBtn = document.getElementById('next-footer-btn');
+
+const currentChapter = parseInt(new URLSearchParams(window.location.search).get("chapter"));
+// const mangaId = new URLSearchParams(window.location.search).get("id");
+
+fetch(`/api/manga/${mangaId}`)
+  .then(res => res.json())
+  .then(data => {
+    const maxChapter = data.chapters.length;
+
+    prevBtn.addEventListener('click', () => {
+      if (currentChapter > 1) {
+        window.location.href = `/reader.html?id=${mangaId}&chapter=${currentChapter - 1}`;
+      }
+    });
+
+    nextBtn.addEventListener('click', () => {
+      if (currentChapter < maxChapter) {
+        window.location.href = `/reader.html?id=${mangaId}&chapter=${currentChapter + 1}`;
+      }
+    });
+
+    nextFooterBtn.addEventListener('click', () => {
+      if (currentChapter < maxChapter) {
+        window.location.href = `/reader.html?id=${mangaId}&chapter=${currentChapter + 1}`;
+      }
+    });
+
+    if (currentChapter <= 1) {
+      prevBtn.disabled = true;
+    }
+
+    if (currentChapter >= maxChapter) {
+      nextBtn.disabled = true;
+      nextFooterBtn.disabled = true;
+    }
+  });
+</script>
+</body>
+</html>

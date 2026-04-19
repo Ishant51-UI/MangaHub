@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>My Manga List</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>My Manga List</h1>
+  </header>
+
+  <div id="watchlist-container" class="manga-grid"></div>
+
+  <script>
+    async function loadWatchlist() {
+      const res = await fetch('/watchlist-data');
+      const mangas = await res.json();
+
+      const container = document.getElementById('watchlist-container');
+      container.innerHTML = '';
+
+      mangas.forEach(manga => {
+        container.innerHTML += `
+          <div class="manga-card">
+            <img src="${manga.image}">
+            <h3>${manga.title}</h3>
+          </div>
+        `;
+      });
+    }
+
+    loadWatchlist();
+  </script>
+</body>
+</html>

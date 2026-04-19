@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manga Details</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header>
+    <h1>Manga Hub</h1>
+<div id="toast" class="toast"></div>
+    <nav>
+      <a href="/">Home</a>
+      <a href="#">All Manga</a>
+      <a href="#">App</a>
+
+      <a href="/login" id="login-btn" style="display:none;">Login</a>
+      <a href="/logout" id="logout-btn" style="display:none;">Logout</a>
+
+      <span class="hamburger" onclick="toggleSidebar()">&#9776;</span>
+    </nav>
+  </header>
+
+  <div id="sidebar" class="sidebar">
+    <span class="close-btn" onclick="toggleSidebar()">&times;</span>
+    <a href="/">Home</a>
+    <a href="/watchlist.html">My Manga List</a>
+  </div>
+
+  <div class="manga-detail-container">
+    <img id="manga-image" src="cover3.jpg" alt="Manga Cover">
+
+    <div class="manga-info">
+      <h2 id="manga-title"></h2>
+       <p id="manga-description"></p>
+        <p id="manga-views">Loading views...</p>
+      <p>Read the latest chapters and save this manga to your list.</p>
+
+      <button class="read-btn" id="read-btn">Read Now</button>
+      <button class="save-btn" id="save-btn">save to list</button>
+    </div>
+  </div>
+  <div class="chapter-section">
+  <h3>Chapters</h3>
+
+  <div class="chapter-list" id="chapter-list"></div>
+</div>
+<script>
+ document.getElementById('read-btn').addEventListener('click', () => {
+  const mangaId = new URLSearchParams(window.location.search).get('id');
+
+  window.location.href = `/reader.html?id=${mangaId}&chapter=1`;
+});
+</script>
+<script>
+  async function loadViews() {
+   const mangaId = new URLSearchParams(window.location.search).get('id');
+
+  const res = await fetch(`/views/${mangaId}`);
+  const data = await res.json();
+
+  let formattedViews = data.views;
+
+  if (formattedViews >= 1000000) {
+    formattedViews = (formattedViews / 1000000).toFixed(2) + "m";
+  } else if (formattedViews >= 1000) {
+    formattedViews = (formattedViews / 1000).toFixed(2) + "k";
+  }
+
+  document.getElementById("manga-views").textContent =
+    `${formattedViews} views`;
+}
+
+loadViews();
+</script>
+ <script>
+  let isLoggedIn = false;
+
+  function toggleSidebar() {
+    const sidebar = document.getElementById("sidebar");
+    sidebar.classList.toggle("active");
+  }
+
+  function showToast(message) {
+    const toast = document.getElementById('toast');
+    toast.textContent = message;
+    toast.classList.add('show');
+
+    setTimeout(() => {
+      toast.classList.remove('show');
+    }, 3000);
+  }
+
+
+const params = new URLSearchParams(window.location.search);
+const mangaId = params.get("id");
+
+fetch(`/api/manga/${mangaId}`)
+  .then(res => res.json())
+  .then(data => {
+    document.getElementById("manga-title").textContent = data.manga.title;
+    document.getElementById("manga-image").src = data.manga.cover_image;
+    document.getElementById("manga-description").textContent = data.manga.description;
+
+    const chapterList = document.getElementById("chapter-list");
+
+    data.chapters.forEach(chapter => {
+      chapterList.innerHTML += `
+        <div class="chapter-card" onclick="openChapter('${mangaId}', ${chapter.chapter_number})">
+          <h4>Chapter ${chapter.chapter_number} - ${chapter.title}</h4>
+        </div>
+      `;
+    });
+  });
+
+function openChapter(mangaId, chapterId) {
+  window.location.href = `/reader.html?id=${mangaId}&chapter=${chapterId}`;
+}
+
+  async function checkLoginStatus() {
+    try {
+      const res = await fetch('/auth-status');
+      const data = await res.json();
+
+      const loginBtn = document.getElementById('login-btn');
+      const logoutBtn = document.getElementById('logout-btn');
+      const saveBtn = document.getElementById('save-btn');
+
+      isLoggedIn = data.loggedIn;
+
+      saveBtn.textContent = 'Save To List';
+
+      if (isLoggedIn) {
+        loginBtn.style.display = 'none';
+        logoutBtn.style.display = 'inline-block';
+      } else {
+        loginBtn.style.display = 'inline-block';
+        logoutBtn.style.display = 'none';
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  document.getElementById('save-btn').addEventListener('click', async () => {
+    if (!isLoggedIn) {
+      showToast('Please login first to save manga');
+      return;
+    }
+
+    const manga = {
+      title: document.getElementById('manga-title').textContent,
+      image: document.getElementById('manga-image').src
+    };
+
+    try {
+      const res = await fetch('/save-manga', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(manga)
+      });
+
+      const data = await res.json();
+      showToast(data.message);
+    } catch (err) {
+      console.error(err);
+      showToast('Something went wrong');
+    }
+  });
+
+  checkLoginStatus();
+</script>
+
+</body>
+</html>
