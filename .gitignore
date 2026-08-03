@@ -1,4 +1,13 @@
-node_modules/
-config.js
-db.js
-.env
+2. Decision with limited time
+3. What is an LLM + prompt + instruction following
+
+An LLM, or Large Language Model, is an AI system trained on vast amounts of text data to understand and generate human-like language. Examples include models used in chatbots, coding assistants, and content generation tools.
+
+A prompt is the input we give to the model—basically the question or instruction that guides its response.
+
+Instruction following means how well the model understands and accurately responds to the prompt’s requirements. A good LLM should not just generate text, but follow constraints like format, tone, or specific instructions given by the user.
+
+ // host: 'localhost',
+  // user: 'root',
+  // password: 'Ishant@1028',
+  // database: 'manga_site'
