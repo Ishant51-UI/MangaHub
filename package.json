@@ -9,6 +9,9 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
+   "scripts": {
+    "start": "node app.js"
+  },
   "dependencies": {
     "dotenv": "^17.2.2",
     "express": "^5.1.0",
