@@ -1,6 +1,6 @@
-require("dotenv").config();
+const result = require("dotenv").config();
 const express = require("express");
-
+console.log(result);
 
 const app = express();
 const port = 8000;
