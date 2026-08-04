@@ -37,7 +37,8 @@ passport.use(
     clientId: config.clientId,
     secret: config.secret,
     oauthServerUrl: config.oauthServerUrl,
-    redirectUri: "http://localhost:8000/appid/callback",
+    // redirectUri: "http://localhost:8000/appid/callback",
+  redirectUri: process.env.REDIRECT_URI,
   })
 );
 
