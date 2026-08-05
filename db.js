@@ -1,23 +1,10 @@
-// const mysql = require('mysql2');
-
-// const db = mysql.createConnection({
- 
-//   host: process.env.DB_HOST,
-//   user: process.env.DB_USER,
-//   password: process.env.DB_PASSWORD,
-//   database: process.env.DB_NAME
-// });
-
-// db.connect(err => {
-//   if (err) {
-//     console.log(err);
-//   } else {
-//     console.log('MySQL Connected');
-//   }
-// });
-
-// module.exports = db;
+require("dotenv").config();
 const mysql = require("mysql2");
+
+console.log("MYSQLHOST:", process.env.MYSQLHOST);
+console.log("MYSQLPORT:", process.env.MYSQLPORT);
+console.log("MYSQLUSER:", process.env.MYSQLUSER);
+console.log("MYSQLDATABASE:", process.env.MYSQLDATABASE);
 
 const db = mysql.createConnection({
   host: process.env.MYSQLHOST,
