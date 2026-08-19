@@ -32,11 +32,7 @@ app.use(
 app.use(passport.initialize());
 app.use(passport.session());
 
-console.log("APP_CLIENT_ID:", process.env.APP_CLIENT_ID);
-console.log("APP_TENANT_ID:", process.env.APP_TENANT_ID);
-console.log("APP_CLIENT_SECRET:", process.env.APP_CLIENT_SECRET ? "Loaded" : "Missing");
-console.log("APP_OAUTH_SERVER_URL:", process.env.APP_OAUTH_SERVER_URL);
-console.log("REDIRECT_URI:", process.env.REDIRECT_URI);
+
 passport.use(
   new WebAppStrategy({
     tenantId: config.tenantId,
