@@ -6,7 +6,7 @@
   <title>Manga Hub</title>
   <link rel="stylesheet" href="style.css">
   </head>
-  
+
 <body>
   <header>
     <h1>Manga Hub</h1>
@@ -15,8 +15,12 @@
       <a href="#">All Manga</a>
       <a href="#">App</a>
 
-      <a href="/login" id="login-btn" style="display:none;">Login</a>
-      <a href="/logout" id="logout-btn" style="display:none;">Logout</a>
+      <!-- <a href="/login" id="login-btn" style="display:none;">Login</a>
+      <a href="/logout" id="logout-btn" style="display:none;">Logout</a> -->
+<button id="login-btn" type="button">Login</button>
+<div id="user-button" style="display: none;"></div>
+
+
 
   <span class="hamburger" onclick="toggleSidebar()">&#9776;</span>
     </nav>
@@ -64,7 +68,7 @@
   </div>
 </main>
 
-  <script>
+  <!-- <script>
   window.addEventListener("DOMContentLoaded", () => {
     async function checkLoginStatus() {
       try {
@@ -88,7 +92,7 @@
 
     checkLoginStatus();
   });
-</script>
+</script> -->
 <script>
   const searchInput = document.getElementById("search-input");
 
@@ -142,6 +146,57 @@
   }
 
   loadViews();
+</script>
+<script
+  defer
+  crossorigin="anonymous"
+  src="https://fun-husky-6768.clerk.accounts.dev/npm/@clerk/ui@1/dist/ui.browser.js">
+</script>
+ <script
+  crossorigin="anonymous"
+  data-clerk-publishable-key="pk_test_ZnVuLWh1c2t5LTY3NjguY2xlcmsuYWNjb3VudHMuZGV2JA"
+  src="https://fun-husky-6768.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js">
+</script>
+
+<script>
+window.addEventListener("load", async () => {
+  try {
+    await Clerk.load({
+      ui: {
+        ClerkUI: window.__internal_ClerkUICtor
+      }
+    });
+
+    console.log("Clerk loaded");
+
+    const loginBtn = document.getElementById("login-btn");
+    const userButton = document.getElementById("user-button");
+
+    if (Clerk.isSignedIn) {
+
+      console.log("User is signed in");
+
+      loginBtn.style.display = "none";
+      userButton.style.display = "inline-block";
+
+      Clerk.mountUserButton(userButton);
+
+    } else {
+
+      console.log("User is not signed in");
+
+      loginBtn.style.display = "inline-block";
+
+      loginBtn.onclick = () => {
+        console.log("Login button clicked");
+        Clerk.openSignIn();
+      };
+    }
+
+  } catch (error) {
+    console.error("Clerk failed:", error);
+  }
+});
 </script>
 </body>
 </html>

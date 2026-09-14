@@ -4,20 +4,15 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node app.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-   "scripts": {
-    "start": "node app.js"
-  },
   "dependencies": {
+    "@clerk/express": "^2.1.67",
     "dotenv": "^17.2.2",
     "express": "^5.1.0",
-    "express-session": "^1.18.2",
-    "ibmcloud-appid": "^7.0.1",
-    "mysql2": "^3.22.1",
-    "passport": "^0.7.0"
+    "mysql2": "^3.22.1"
   }
 }

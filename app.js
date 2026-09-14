@@ -6,63 +6,70 @@ const app = express();
 const port = 8000;
 
 const watchlists = {};
-const session = require("express-session");
-const passport = require("passport");
+// const session = require("express-session");
+// const passport = require("passport");
+// const path = require("path");
+// const WebAppStrategy = require("ibmcloud-appid").WebAppStrategy;
+// const db = require('./db');
+// const config = require('./config');
 const path = require("path");
-const WebAppStrategy = require("ibmcloud-appid").WebAppStrategy;
-const db = require('./db');
-const config = require('./config');
+const db = require("./db");
+const { clerkMiddleware, getAuth } = require("@clerk/express");
 const mangaViews = {
   "cong-moshi-jueqi": 1,
   "wu-lian-dianfeng": 1,
   "jujutsu-kaisen": 1,
+
+  
   "the-swordman": 1
 };
+app.use(clerkMiddleware());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static("public"));
 app.use(express.json());
-app.use(
-  session({
-    secret: "a-very-secret-string-for-your-session",
-    resave: false,
-    saveUninitialized: true,
-  })
-);
+// app.use(
+//   session({
+//     secret: "a-very-secret-string-for-your-session",
+//     resave: false,
+//     saveUninitialized: true,
+//   })
+// );
 
-app.use(passport.initialize());
-app.use(passport.session());
+// app.use(passport.initialize());
+// app.use(passport.session());
 
 
-passport.use(
-  new WebAppStrategy({
-    tenantId: config.tenantId,
-    clientId: config.clientId,
-    secret: config.secret,
-    oauthServerUrl: config.oauthServerUrl,
-    // redirectUri: "http://localhost:8000/appid/callback",
-  redirectUri: process.env.REDIRECT_URI,
-  })
-);
 
-passport.serializeUser((user, cb) => cb(null, user));
-passport.deserializeUser((user, cb) => cb(null, user));
+// passport.use(
+//   new WebAppStrategy({
+//     tenantId: config.tenantId,
+//     clientId: config.clientId,
+//     secret: config.secret,
+//     oauthServerUrl: config.oauthServerUrl,
+//     // redirectUri: "http://localhost:8000/appid/callback",
+//   redirectUri: process.env.REDIRECT_URI,
+//   })
+// );
 
-function ensureAuthenticated(req, res, next) {
-  if (req.isAuthenticated()) return next();
-  res.redirect("/login");
-}
+// passport.serializeUser((user, cb) => cb(null, user));
+// passport.deserializeUser((user, cb) => cb(null, user));
 
-app.get("/login", passport.authenticate(WebAppStrategy.STRATEGY_NAME));
+// function ensureAuthenticated(req, res, next) {
+//   if (req.isAuthenticated()) return next();
+//   res.redirect("/login");
+// }
 
-app.get(
-  "/appid/callback",
-  passport.authenticate(WebAppStrategy.STRATEGY_NAME, {
-    failureRedirect: "/error",
-  }),
-  (req, res) => {
-    res.redirect("/");
-  }
-);
+// app.get("/login", passport.authenticate(WebAppStrategy.STRATEGY_NAME));
+
+// app.get(
+//   "/appid/callback",
+//   passport.authenticate(WebAppStrategy.STRATEGY_NAME, {
+//     failureRedirect: "/error",
+//   }),
+//   (req, res) => {
+//     res.redirect("/");
+//   }
+// );
 app.post('/increment-view', (req, res) => {
   const { mangaId } = req.body;
 
@@ -171,11 +178,11 @@ app.get('/api/manga/:slug/chapter/:chapterNumber', (req, res) => {
   });
 });
 app.post('/save-manga', (req, res) => {
-  if (!req.isAuthenticated()) {
+  const { isAuthenticated, userId } = getAuth(req);
+
+  if (!isAuthenticated) {
     return res.status(401).json({ message: 'Please login first' });
   }
-
-  const userId = req.user.id || req.user.sub || req.user.email;
 
   if (!watchlists[userId]) {
     watchlists[userId] = [];
@@ -194,33 +201,39 @@ app.post('/save-manga', (req, res) => {
   res.json({ message: 'Manga added to your list' });
 });
 app.get('/watchlist-data', (req, res) => {
-  if (!req.isAuthenticated()) {
+  const { isAuthenticated, userId } = getAuth(req);
+
+  if (!isAuthenticated) {
     return res.json([]);
   }
 
-  const userId = req.user.id || req.user.sub || req.user.email;
   res.json(watchlists[userId] || []);
 });
-app.get("/logout", (req, res, next) => {
-  req.logout(function (err) {
-    if (err) return next(err);
-    res.redirect("/");
-  });
-});
-app.get("/auth-status", (req, res) => {
-  res.json({
-    loggedIn: req.isAuthenticated()
-  });
-});
+// app.get("/logout", (req, res, next) => {
+//   req.logout(function (err) {
+//     if (err) return next(err);
+//     res.redirect("/");
+//   });
+// });
+
 
 app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "home.html"));
 });
 
-app.get("/interior", ensureAuthenticated, (req, res) => {
-  res.redirect("/");
-});
+// app.get("/interior", ensureAuthenticated, (req, res) => {
+//   res.redirect("/");
+// });
 
+function ensureAuthenticated(req, res, next) {
+  const { isAuthenticated } = getAuth(req);
+
+  if (isAuthenticated) {
+    return next();
+  }
+
+  return res.redirect("/");
+}
 app.get("/error", (req, res) => {
   res.send("Login Failed. Please try again.");
 });
