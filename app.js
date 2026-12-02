@@ -1,6 +1,6 @@
-const result = require("dotenv").config();
+require("dotenv").config();
+
 const express = require("express");
-console.log(result);
 
 const app = express();
 const port = 8000;
@@ -27,49 +27,7 @@ app.use(clerkMiddleware());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static("public"));
 app.use(express.json());
-// app.use(
-//   session({
-//     secret: "a-very-secret-string-for-your-session",
-//     resave: false,
-//     saveUninitialized: true,
-//   })
-// );
 
-// app.use(passport.initialize());
-// app.use(passport.session());
-
-
-
-// passport.use(
-//   new WebAppStrategy({
-//     tenantId: config.tenantId,
-//     clientId: config.clientId,
-//     secret: config.secret,
-//     oauthServerUrl: config.oauthServerUrl,
-//     // redirectUri: "http://localhost:8000/appid/callback",
-//   redirectUri: process.env.REDIRECT_URI,
-//   })
-// );
-
-// passport.serializeUser((user, cb) => cb(null, user));
-// passport.deserializeUser((user, cb) => cb(null, user));
-
-// function ensureAuthenticated(req, res, next) {
-//   if (req.isAuthenticated()) return next();
-//   res.redirect("/login");
-// }
-
-// app.get("/login", passport.authenticate(WebAppStrategy.STRATEGY_NAME));
-
-// app.get(
-//   "/appid/callback",
-//   passport.authenticate(WebAppStrategy.STRATEGY_NAME, {
-//     failureRedirect: "/error",
-//   }),
-//   (req, res) => {
-//     res.redirect("/");
-//   }
-// );
 app.post('/increment-view', (req, res) => {
   const { mangaId } = req.body;
 
