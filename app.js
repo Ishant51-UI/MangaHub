@@ -6,12 +6,7 @@ const app = express();
 const port = 8000;
 
 const watchlists = {};
-// const session = require("express-session");
-// const passport = require("passport");
-// const path = require("path");
-// const WebAppStrategy = require("ibmcloud-appid").WebAppStrategy;
-// const db = require('./db');
-// const config = require('./config');
+
 const path = require("path");
 const db = require("./db");
 const { clerkMiddleware, getAuth } = require("@clerk/express");

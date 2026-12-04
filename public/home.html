@@ -5,18 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Manga Hub</title>
   <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="/public/css/main.css">
+<link rel="stylesheet" href="/public/css/header.css">
+<link rel="stylesheet" href="/public/css/hero.css">
+<link rel="stylesheet" href="/public/css/featured.css">
+<link rel="stylesheet" href="/public/css/footer.css">
+<link rel="stylesheet" href="/public/css/manga.css">
   </head>
 
 <body>
   <header>
-    <h1>Manga Hub</h1>
+<h1>
+    <span id="titlenav">Manga Hub</span>
+</h1>
 
     <nav>
       <a href="#">All Manga</a>
       <a href="#">App</a>
 
-      <!-- <a href="/login" id="login-btn" style="display:none;">Login</a>
-      <a href="/logout" id="logout-btn" style="display:none;">Logout</a> -->
+
 <button id="login-btn" type="button">Login</button>
 <div id="user-button" style="display: none;"></div>
 
@@ -32,14 +39,124 @@
   <a href="/watchlist.html">My Manga List</a>
 </div>
   <div class="browse-bar">
-    <button>BROWSE ALL MANGA</button>
+
     <input type="text" id="search-input" placeholder="Search Manga">
   </div>
 
  <main>
-  <div class="section-title">POPULAR MANGA DAILY</div>
+ 
+<!-- CINEMATIC HERO SECTION -->
+<section class="hero-section">
 
-  <div class="manga-grid">
+    <!-- Background images -->
+    <div class="hero-backgrounds">
+        <div class="hero-bg active"></div>
+        <div class="hero-bg"></div>
+        <div class="hero-bg"></div>
+      
+    </div>
+
+    <!-- Dark overlay -->
+    <div class="hero-overlay"></div>
+
+    <!-- Scene content -->
+    <div class="hero-scenes">
+
+        <div class="hero-scene active">
+            <p class="hero-tag">WELCOME TO MANGA HUB</p>
+            <h1>WELCOME TO<br><span>MANGA HUB</span></h1>
+            <p class="hero-description">
+                Where every story begins and every adventure awaits.
+            </p>
+        </div>
+
+        <div class="hero-scene">
+            <p class="hero-tag">YOUR NEXT ADVENTURE</p>
+            <h1>YOUR ULTIMATE<br><span>DESTINATION</span></h1>
+            <p class="hero-description">
+                Discover new worlds and experience unforgettable stories.
+            </p>
+        </div>
+
+        <div class="hero-scene">
+            <p class="hero-tag">ENDLESS STORIES</p>
+            <h1>EXPLORE.<br><span>DISCOVER.</span> READ.</h1>
+            <p class="hero-description">
+                From legendary classics to the latest manga releases.
+            </p>
+        </div>
+
+        <!-- <div class="hero-scene">
+            <p class="hero-tag">YOUR JOURNEY STARTS HERE</p>
+            <h1>FIND YOUR<br><span>NEXT FAVOURITE</span></h1>
+            <p class="hero-description">
+                Your next favourite manga is just one click away.
+            </p>
+
+            <div class="hero-buttons">
+                <a href="#popular-manga" class="hero-btn">Explore Manga</a>
+                <a href="/watchlist.html" class="hero-btn secondary-btn">
+                    My Watchlist
+                </a>
+            </div>
+        </div> -->
+
+    </div>
+
+</section>
+
+<!-- FEATURED MANGA SLIDER -->
+<section class="featured-section" id="featured">
+
+    <h2 class="section-title">FEATURED MANGA</h2>
+
+    <div class="featured-slider">
+<div class="featured-slide active">
+        <img src="cover1.jpg" alt="Featured Manga">
+
+        <div class="featured-info">
+            <span>FEATURED SERIES</span>
+            <h2>Jujutsu Kaisen</h2>
+            <p>Enter a world of curses, sorcerers and incredible battles.</p>
+            <a href="/manga.html?id=jujutsu-kaisen">Read Now</a>
+        </div>
+    </div>
+
+    <!-- SLIDE 2 -->
+    <div class="featured-slide">
+        <img src="cover2.jpg" alt="Featured Manga">
+
+        <div class="featured-info">
+            <span>EDITOR'S PICK</span>
+            <h2>Featured Manga 2</h2>
+            <p>Discover another amazing manga adventure.</p>
+            <a href="#">Read Now</a>
+        </div>
+    </div>
+
+    <!-- SLIDE 3 -->
+    <div class="featured-slide">
+        <img src="cover3.jpg" alt="Featured Manga">
+
+        <div class="featured-info">
+            <span>YOU SHOULD READ</span>
+            <h2>Featured Manga 3</h2>
+            <p>Explore another world filled with unforgettable stories.</p>
+            <a href="#">Read Now</a>
+        </div>
+        
+
+    </div>
+
+</section>
+  <section>
+  <div class="trending-section" id="popular-manga">
+    <h2>POPULAR MANGA</h2></div>
+
+  <div class="manga-carousel">
+    <button class="carousel-btn left-btn" onclick="scrollManga(-1)">&#10094;</button>
+
+    <div class="manga-grid">
 
     <div class="manga-card" onclick="window.location.href='/manga.html?id=cong-moshi-jueqi'">
       <img src="cover1.jpg" alt="Cong Moshi Jueqi">
@@ -64,89 +181,153 @@
       <h3>The Swordman</h3>
       <p id="the-swordman-views">Loading views...</p>
     </div>
+ <div class="manga-card" onclick="window.location.href='/manga.html?id=the-swordman'">
+      <img src="cover4.jpg" alt="The Swordman">
+      <h3>The Swordman</h3>
+      <p id="the-swordman-views">Loading views...</p>
+    </div>
+     <div class="manga-card" onclick="window.location.href='/manga.html?id=the-swordman'">
+      <img src="cover4.jpg" alt="The Swordman">
+      <h3>The Swordman</h3>
+      <p id="the-swordman-views">Loading views...</p>
+    </div>
+     <div class="manga-card" onclick="window.location.href='/manga.html?id=the-swordman'">
+      <img src="cover4.jpg" alt="The Swordman">
+      <h3>The Swordman</h3>
+      <p id="the-swordman-views">Loading views...</p>
+    </div>
+     <div class="manga-card" onclick="window.location.href='/manga.html?id=the-swordman'">
+      <img src="cover4.jpg" alt="The Swordman">
+      <h3>The Swordman</h3>
+      <p id="the-swordman-views">Loading views...</p>
+    </div>
+     <div class="manga-card" onclick="window.location.href='/manga.html?id=the-swordman'">
+      <img src="cover4.jpg" alt="The Swordman">
+      <h3>The Swordman</h3>
+      <p id="the-swordman-views">Loading views...</p>
+    </div>
+    </div>
 
-  </div>
+    <button class="carousel-btn right-btn" onclick="scrollManga(1)">&#10095;</button>
+</div>
+</section>
+ <section class="manga-section" id="top-manga">
+        <h2 class="section-title">TOP 10 MANGA OF ALL TIME</h2>     
+
+      <div class="manga-carousel">
+    <button class="carousel-btn left-btn" onclick="scrollManga(-1)">&#10094;</button>
+
+    <div class="manga-grid">
+
+    <div class="manga-card" onclick="window.location.href='/manga.html?id=cong-moshi-jueqi'">
+      <img src="cover1.jpg" alt="Cong Moshi Jueqi">
+      <h3>Cong Moshi Jueqi</h3>
+     <p id="cong-moshi-jueqi-views">Loading views...</p>
+    </div>
+
+    <div class="manga-card" onclick="window.location.href='/manga.html?id=wu-lian-dianfeng'">
+      <img src="cover2.jpg" alt="Wu Lian Dianfeng">
+      <h3>Wu Lian Dianfeng</h3>
+      <p id="wu-lian-dianfeng-views">Loading views...</p>
+    </div>
+
+    <div class="manga-card" onclick="window.location.href='/manga.html?id=jujutsu-kaisen'">
+      <img src="cover3.jpg" alt="Jujutsu Kaisen">
+      <h3>Jujutsu Kaisen</h3>
+     <p id="jujutsu-kaisen-views">Loading views...</p>
+    </div>
+
+    <div class="manga-card" onclick="window.location.href='/manga.html?id=the-swordman'">
+      <img src="cover4.jpg" alt="The Swordman">
+      <h3>The Swordman</h3>
+      <p id="the-swordman-views">Loading views...</p>
+    </div>
+ <div class="manga-card" onclick="window.location.href='/manga.html?id=the-swordman'">
+      <img src="cover4.jpg" alt="The Swordman">
+      <h3>The Swordman</h3>
+      <p id="the-swordman-views">Loading views...</p>
+    </div>
+     <div class="manga-card" onclick="window.location.href='/manga.html?id=the-swordman'">
+      <img src="cover4.jpg" alt="The Swordman">
+      <h3>The Swordman</h3>
+      <p id="the-swordman-views">Loading views...</p>
+    </div>
+     <div class="manga-card" onclick="window.location.href='/manga.html?id=the-swordman'">
+      <img src="cover4.jpg" alt="The Swordman">
+      <h3>The Swordman</h3>
+      <p id="the-swordman-views">Loading views...</p>
+    </div>
+     <div class="manga-card" onclick="window.location.href='/manga.html?id=the-swordman'">
+      <img src="cover4.jpg" alt="The Swordman">
+      <h3>The Swordman</h3>
+      <p id="the-swordman-views">Loading views...</p>
+    </div>
+     <div class="manga-card" onclick="window.location.href='/manga.html?id=the-swordman'">
+      <img src="cover4.jpg" alt="The Swordman">
+      <h3>The Swordman</h3>
+      <p id="the-swordman-views">Loading views...</p>
+    </div>
+       
+    </div>
+      <button class="carousel-btn right-btn"
+                onclick="scrollManga(1, this)">
+            &#10095;
+        </button>
+    </section>
+   
 </main>
 
-  <!-- <script>
-  window.addEventListener("DOMContentLoaded", () => {
-    async function checkLoginStatus() {
-      try {
-        const res = await fetch("/auth-status");
-        const data = await res.json();
+<footer class="site-footer">
 
-        const loginBtn = document.getElementById("login-btn");
-        const logoutBtn = document.getElementById("logout-btn");
+    <div class="footer-content">
 
-        if (data.loggedIn) {
-          loginBtn.style.display = "none";
-          logoutBtn.style.display = "inline-block";
-        } else {
-          loginBtn.style.display = "inline-block";
-          logoutBtn.style.display = "none";
-        }
-      } catch (err) {
-        console.error("Error checking auth status:", err);
-      }
-    }
+        <!-- Brand -->
+        <div class="footer-brand">
+            <h2>Manga <span>Hub</span></h2>
+            <p>
+                Discover new worlds, explore legendary stories,
+                and enjoy your favourite manga — all in one place.
+            </p>
+        </div>
 
-    checkLoginStatus();
-  });
-</script> -->
-<script>
-  const searchInput = document.getElementById("search-input");
+        <!-- Quick Links -->
+        <div class="footer-links">
+            <h3>Quick Links</h3>
+            <a href="/">Home</a>
+            <a href="#popular-manga">Browse Manga</a>
+            <a href="/watchlist.html">My Watchlist</a>
+        </div>
 
-  searchInput.addEventListener("input", function () {
-    const searchValue = this.value.toLowerCase();
-    const mangaCards = document.querySelectorAll(".manga-card");
+        <!-- Explore -->
+        <div class="footer-links">
+            <h3>Explore</h3>
+            <a href="#featured">Featured Manga</a>
+            <a href="#popular-manga">Popular Manga</a>
+            <a href="#top-manga">Top Manga</a>
+        </div>
 
-    mangaCards.forEach(card => {
-      const title = card.querySelector("h3").textContent.toLowerCase();
+        <!-- Contact -->
+        <div class="footer-links">
+            <h3>About</h3>
+            <a href="mailto:your-email@example.com">Contact Us</a>
+            <a href="#">About Manga Hub</a>
+        </div>
 
-      if (title.includes(searchValue)) {
-        card.style.display = "block";
-      } else {
-        card.style.display = "none";
-      }
-    });
-  });
-</script>
-<script>
-  function toggleSidebar() {
-    const sidebar = document.getElementById("sidebar");
-    sidebar.classList.toggle("active");
-  }
-</script>
-<script>
-  async function loadViews() {
-    const mangaIds = [
-      "cong-moshi-jueqi",
-      "wu-lian-dianfeng",
-      "jujutsu-kaisen",
-      "the-swordman"
-    ];
+    </div>
 
-    for (const id of mangaIds) {
-      const res = await fetch(`/views/${id}`);
-      const data = await res.json();
+    <div class="footer-bottom">
+        <p>© 2026 Manga Hub. All rights reserved.</p>
+        <p>Made with ❤️ for manga lovers.</p>
+    </div>
 
-      let formattedViews = data.views;
+</footer>
 
-      if (data.views >= 1000000) {
-        formattedViews = (data.views / 1000000).toFixed(2) + "m";
-      } else if (data.views >= 1000) {
-        formattedViews = (data.views / 1000).toFixed(2) + "k";
-      }
+ 
 
-      const viewElement = document.getElementById(`${id}-views`);
-      if (viewElement) {
-        viewElement.textContent = `${formattedViews} views`;
-      }
-    }
-  }
 
-  loadViews();
-</script>
+
+
+
 <script
   defer
   crossorigin="anonymous"
@@ -157,46 +338,11 @@
   data-clerk-publishable-key="pk_test_ZnVuLWh1c2t5LTY3NjguY2xlcmsuYWNjb3VudHMuZGV2JA"
   src="https://fun-husky-6768.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js">
 </script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.14.2/ScrollToPlugin.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.14.2/gsap.min.js"></script>
 
-<script>
-window.addEventListener("load", async () => {
-  try {
-    await Clerk.load({
-      ui: {
-        ClerkUI: window.__internal_ClerkUICtor
-      }
-    });
 
-    console.log("Clerk loaded");
-
-    const loginBtn = document.getElementById("login-btn");
-    const userButton = document.getElementById("user-button");
-
-    if (Clerk.isSignedIn) {
-
-      console.log("User is signed in");
-
-      loginBtn.style.display = "none";
-      userButton.style.display = "inline-block";
-
-      Clerk.mountUserButton(userButton);
-
-    } else {
-
-      console.log("User is not signed in");
-
-      loginBtn.style.display = "inline-block";
-
-      loginBtn.onclick = () => {
-        console.log("Login button clicked");
-        Clerk.openSignIn();
-      };
-    }
-
-  } catch (error) {
-    console.error("Clerk failed:", error);
-  }
-});
-</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.14.2/ScrollTrigger.min.js"></script>
+<script src="/public/script.js"></script>
 </body>
 </html>
