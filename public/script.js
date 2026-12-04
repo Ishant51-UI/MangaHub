@@ -204,7 +204,10 @@ if (slides.length > 1) {
 }
 
 
+const mm = gsap.matchMedia();
 
+mm.add("(prefers-reduced-motion: no-preference)", () => {
+    // Paste Sections 7–11 (Hero Parallax, Hero Scroll, Section & Card Stagger, Logo, Navbar) here
 
 // ======================================
 // 7. HERO MOUSE PARALLAX
@@ -495,3 +498,7 @@ if (hamburger) {
         gsap.to(hamburger, { scale: 1, rotate: 0, duration: 0.25, ease: "power2.out" });
     });
 }
+
+
+});
+
