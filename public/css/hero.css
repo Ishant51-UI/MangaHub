@@ -1,0 +1,163 @@
+.hero-section {
+    height: 100vh;
+    min-height: 600px;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    padding: 0 8%;
+    background: #080808;
+    color: white;
+}
+
+/* BACKGROUND LAYERS */
+
+.hero-backgrounds {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+}
+
+.hero-bg {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    background-size: cover;
+    background-position: center;
+    transform: scale(1.1);
+}
+
+.hero-bg.active {
+    opacity: 1;
+}
+
+/* DARK OVERLAY */
+
+.hero-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(
+        90deg,
+        rgba(0, 0, 0, 0.9),
+        rgba(0, 0, 0, 0.45),
+        rgba(0, 0, 0, 0.2)
+    );
+}
+
+/* SCENE CONTENT */
+
+.hero-scenes {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+}
+
+.hero-scene {
+    position: absolute;
+    width: 100%;
+    opacity: 0;
+    visibility: hidden;
+}
+
+.hero-scene.active {
+    opacity: 1;
+    visibility: visible;
+}
+
+.hero-tag {
+    color: #e63946;
+    font-weight: 700;
+    letter-spacing: 3px;
+    margin-bottom: 20px;
+}
+
+.hero-scene h1 {
+    font-size: clamp(2.8rem, 6vw, 5.5rem);
+    line-height: 1.1;
+    font-weight: 900;
+    margin-bottom: 20px;
+}
+
+.hero-scene h1 span {
+    color: #e63946;
+}
+
+.hero-description {
+    max-width: 550px;
+    color: #ccc;
+    font-size: 1.1rem;
+    line-height: 1.7;
+}
+
+.hero-buttons {
+    display: flex;
+    gap: 15px;
+    margin-top: 30px;
+}
+.hero-bg:nth-child(1) {
+    background-image: url("https://images.unsplash.com/photo-1578632767115-351597cf2477");
+}
+
+.hero-bg:nth-child(2) {
+    background-image: url("https://images.unsplash.com/photo-1519608487953-e999c86e7455");
+}
+
+.hero-bg:nth-child(3) {
+    background-image: url("https://images.unsplash.com/photo-1518709268805-4e9042af9f23");
+}
+
+
+.hero-bg {
+    transition: opacity 0.8s ease;
+}
+
+.hero-bg.active {
+    opacity: 1;
+}
+.hero-scenes {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 450px;
+}
+
+.hero-scene {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+/* HERO TEXT INTERACTIONS */
+
+.hero-scene h1 {
+    transition: text-shadow 0.4s ease;
+}
+
+.hero-scene h1 .white-glow {
+    color: white;
+    transition: text-shadow 0.3s ease;
+}
+
+.hero-scene h1 .white-glow:hover {
+    text-shadow: 0 0 18px rgba(255, 255, 255, 0.9);
+}
+
+.hero-scene h1 span:not(.white-glow):hover {
+    text-shadow: 0 0 18px rgba(230, 57, 70, 0.9);
+}
+
+.hero-tag,
+.hero-description {
+    transition: text-shadow 0.4s ease, color 0.4s ease;
+}
+
+.hero-scene:hover .hero-tag {
+    text-shadow: 0 0 12px rgba(230, 57, 70, 0.6);
+}
+
+.hero-scene:hover .hero-description {
+    color: #fff;
+    text-shadow: 0 0 8px rgba(255, 255, 255, 0.25);
+}

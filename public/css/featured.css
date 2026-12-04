@@ -1,0 +1,84 @@
+
+/* FEATURED SECTION */
+
+.featured-section {
+    margin: 40px 20px;
+    background: #1c1c1c;
+}
+
+.featured-slider {
+    position: relative;
+    width: 100%;
+    height: 350px;
+    overflow: hidden;
+    border-radius: 18px;
+    background: #171717;
+}
+
+/* FEATURED SLIDES */
+
+.featured-slide {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 1s ease, visibility 1s ease;
+}
+
+.featured-slide.active {
+    opacity: 1;
+    visibility: visible;
+}
+
+.featured-slide img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    opacity: 0.65;
+}
+
+/* FEATURED CONTENT */
+
+.featured-info {
+    position: absolute;
+    left: 40px;
+    bottom: 40px;
+    max-width: 500px;
+    color: white;
+}
+
+.featured-info span {
+    color: #e63946;
+    font-size: 13px;
+    font-weight: bold;
+    letter-spacing: 2px;
+}
+
+.featured-info h2 {
+    font-size: 38px;
+    margin: 12px 0;
+}
+
+.featured-info p {
+    color: #ddd;
+    line-height: 1.6;
+}
+
+.featured-info a {
+    display: inline-block;
+    margin-top: 12px;
+    padding: 12px 24px;
+    background: #e63946;
+    color: white;
+    text-decoration: none;
+    border-radius: 8px;
+    transition: 0.3s;
+}
+
+.featured-info a:hover {
+    background: #c1121f;
+    transform: translateY(-3px);
+}

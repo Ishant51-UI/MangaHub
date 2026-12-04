@@ -1,0 +1,92 @@
+
+.manga-carousel {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    position: relative;
+}
+.manga-grid {
+    display: flex;
+    flex: 1;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: visible; /* Allow vertical GSAP slide-in & hover lift without clipping */
+    gap: 15px;
+    padding: 20px 0; /* Extra vertical room for hover lift (-10px) and shadow */
+    white-space: nowrap;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+}
+
+.manga-card {
+    min-width: 180px;
+    max-width: 180px;
+    flex-shrink: 0;
+    background: #1c1c1c;
+    border: 1px solid #ddd;
+    border-radius: 10px;
+    overflow: hidden;
+    text-align: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    cursor: pointer;
+    /* Only transition box-shadow in CSS; let GSAP handle transform, OR add a class after GSAP finishes */
+    transition: box-shadow 0.35s ease;
+}
+.manga-card.ready {
+    transition: transform 0.35s ease, box-shadow 0.35s ease;
+}
+.manga-grid::-webkit-scrollbar {
+    display: none;
+}
+
+.carousel-btn {
+    background: #222;
+    color: white;
+    border: none;
+    border-radius: 50%;
+    width: 40px;
+    height: 40px;
+    font-size: 18px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.3s, transform 0.3s;
+}
+
+.carousel-btn:hover {
+    background: #e63946;
+    transform: scale(1.1);
+}
+
+
+
+.manga-card:hover {
+    transform: translateY(-10px) scale(1.03);
+    box-shadow: 0 12px 25px rgba(0,0,0,0.2);
+}
+
+.manga-card img {
+    width: 100%;
+    height: 220px;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.5s ease;
+}
+
+.manga-card:hover img {
+    transform: scale(1.08);
+}
+
+.manga-card h3 {
+    font-size: 1rem;
+    margin: 10px 5px;
+    transition: color 0.3s ease;
+}
+
+.manga-card:hover h3 {
+    color: #e63946;
+}
+
+.manga-card p {
+    margin-bottom: 10px;
+    color: #666;
+}
