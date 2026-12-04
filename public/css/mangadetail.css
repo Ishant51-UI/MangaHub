@@ -1,0 +1,248 @@
+/* ======================================
+   1. BASE & LAYOUT
+   ====================================== */
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background: #111;
+    color: #fff;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    line-height: 1.6;
+    min-height: 100vh;
+}
+
+/* ======================================
+   2. TOAST NOTIFICATION
+   ====================================== */
+.toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: #222;
+    color: #fff;
+    border-left: 4px solid #e63946;
+    padding: 0.85rem 1.4rem;
+    border-radius: 6px;
+    font-size: 0.95rem;
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.65);
+    opacity: 0;
+    transform: translateY(15px);
+    pointer-events: none;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+    z-index: 2000;
+}
+
+.toast.show {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+/* ======================================
+   3. MANGA DETAIL HERO CARD
+   ====================================== */
+.manga-detail-container {
+    max-width: 1100px;
+    margin: 2.5rem auto;
+    padding: 2rem;
+    background: #1a1a1a;
+    border: 1px solid #2c2c2c;
+    border-radius: 12px;
+    display: flex;
+    gap: 2.5rem;
+    align-items: flex-start;
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.55);
+}
+
+#manga-image {
+    width: 260px;
+    height: 370px;
+    object-fit: cover;
+    border-radius: 10px;
+    border: 1px solid #333;
+    flex-shrink: 0;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+#manga-image:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 30px rgba(230, 57, 70, 0.25);
+}
+
+.manga-info {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+#manga-title {
+    font-size: clamp(1.8rem, 3vw, 2.5rem);
+    font-weight: 800;
+    color: #fff;
+    margin-bottom: 0.75rem;
+    line-height: 1.2;
+}
+
+#manga-views {
+    display: inline-block;
+    width: fit-content;
+    background: rgba(230, 57, 70, 0.15);
+    color: #e63946;
+    border: 1px solid rgba(230, 57, 70, 0.35);
+    padding: 0.25rem 0.75rem;
+    border-radius: 20px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-bottom: 1.1rem;
+}
+
+#manga-description {
+    color: #ccc;
+    font-size: 1rem;
+    line-height: 1.7;
+    margin-bottom: 1rem;
+}
+
+.manga-info p:last-of-type {
+    color: #888;
+    font-size: 0.9rem;
+    margin-bottom: 1.75rem;
+}
+
+/* ======================================
+   4. ACTION BUTTONS
+   ====================================== */
+.read-btn,
+.save-btn {
+    padding: 0.8rem 1.6rem;
+    font-size: 1rem;
+    font-weight: 600;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.25s ease, transform 0.2s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+    width: fit-content;
+    margin-right: 0.85rem;
+    margin-bottom: 0.65rem;
+}
+
+.read-btn {
+    background: #e63946;
+    color: #fff;
+    border: none;
+    box-shadow: 0 4px 15px rgba(230, 57, 70, 0.35);
+}
+
+.read-btn:hover {
+    background: #c92e3a;
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(230, 57, 70, 0.5);
+}
+
+.save-btn {
+    background: #242424;
+    color: #fff;
+    border: 1px solid #444;
+}
+
+.save-btn:hover {
+    background: #2f2f2f;
+    border-color: #e63946;
+    color: #e63946;
+    transform: translateY(-2px);
+}
+
+/* ======================================
+   5. CHAPTERS SECTION
+   ====================================== */
+.chapter-section {
+    max-width: 1100px;
+    margin: 0 auto 4rem auto;
+    padding: 0 1rem;
+}
+
+.chapter-section h3 {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 1.25rem;
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid #2c2c2c;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.chapter-section h3::before {
+    content: "";
+    display: inline-block;
+    width: 4px;
+    height: 1.25rem;
+    background: #e63946;
+    border-radius: 2px;
+}
+
+.chapter-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 1rem;
+}
+
+.chapter-card {
+    background: #1a1a1a;
+    border: 1px solid #2c2c2c;
+    border-radius: 8px;
+    padding: 1rem 1.25rem;
+    cursor: pointer;
+    transition: background 0.25s ease, border-color 0.25s ease, transform 0.2s ease;
+}
+
+.chapter-card:hover {
+    background: #232323;
+    border-color: #e63946;
+    transform: translateY(-3px);
+}
+
+.chapter-card h4 {
+    font-size: 0.98rem;
+    font-weight: 600;
+    color: #eee;
+    transition: color 0.25s ease;
+}
+
+.chapter-card:hover h4 {
+    color: #e63946;
+}
+
+/* ======================================
+   6. MOBILE RESPONSIVENESS
+   ====================================== */
+@media (max-width: 768px) {
+    .manga-detail-container {
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        margin: 1.25rem 1rem;
+        padding: 1.5rem;
+        gap: 1.5rem;
+    }
+
+    #manga-image {
+        width: 210px;
+        height: 300px;
+    }
+
+    #manga-views {
+        margin-left: auto;
+        margin-right: auto;
+    }
+
+    .read-btn,
+    .save-btn {
+        width: 100%;
+        margin-right: 0;
+    }
+}

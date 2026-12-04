@@ -1,0 +1,221 @@
+// ======================================
+// 1. GLOBAL HELPERS & URL PARAMS
+// ======================================
+
+const params = new URLSearchParams(window.location.search);
+const mangaId = params.get("id");
+
+function toggleSidebar() {
+  document.getElementById("sidebar").classList.toggle("active");
+}
+
+function showToast(message) {
+  const toast = document.getElementById("toast");
+  toast.textContent = message;
+  toast.classList.add("show");
+
+  setTimeout(() => {
+    toast.classList.remove("show");
+  }, 3000);
+}
+
+function openChapter(mangaSlug, chapterNumber) {
+  window.location.href = `/reader.html?id=${mangaSlug}&chapter=${chapterNumber}`;
+}
+
+// ======================================
+// 2. LOAD MANGA DETAILS, CHAPTERS & VIEWS
+// ======================================
+
+async function loadViews() {
+  if (!mangaId) return;
+  try {
+    const res = await fetch(`/views/${mangaId}`);
+    const data = await res.json();
+
+    let formattedViews = data.views;
+    if (formattedViews >= 1000000) {
+      formattedViews = (formattedViews / 1000000).toFixed(2) + "m";
+    } else if (formattedViews >= 1000) {
+      formattedViews = (formattedViews / 1000).toFixed(2) + "k";
+    }
+
+    document.getElementById("manga-views").textContent = `${formattedViews} views`;
+  } catch (err) {
+    console.error("Failed to load views:", err);
+  }
+}
+
+function loadMangaDetails() {
+  if (!mangaId) return;
+  fetch(`/api/manga/${mangaId}`)
+    .then(res => res.json())
+    .then(data => {
+      document.getElementById("manga-title").textContent = data.manga.title;
+      document.getElementById("manga-image").src = data.manga.cover_image;
+      document.getElementById("manga-description").textContent = data.manga.description;
+
+      const chapterList = document.getElementById("chapter-list");
+      chapterList.innerHTML = "";
+
+      data.chapters.forEach(chapter => {
+        chapterList.innerHTML += `
+          <div class="chapter-card" onclick="openChapter('${mangaId}', ${chapter.chapter_number})">
+            <h4>Chapter ${chapter.chapter_number} - ${chapter.title}</h4>
+          </div>
+        `;
+      });
+    })
+    .catch(err => console.error("Failed to load manga details:", err));
+}
+
+// ======================================
+// 3. BUTTON ACTIONS (READ & SAVE)
+// ======================================
+
+document.getElementById("read-btn").addEventListener("click", () => {
+  window.location.href = `/reader.html?id=${mangaId}&chapter=1`;
+});
+
+document.getElementById("save-btn").addEventListener("click", async () => {
+  if (!window.Clerk || !Clerk.isSignedIn) {
+    showToast("Please login first to save manga");
+    if (window.Clerk) Clerk.openSignIn();
+    return;
+  }
+
+  const manga = {
+    slug: mangaId,
+    title: document.getElementById("manga-title").textContent,
+    image: document.getElementById("manga-image").src
+  };
+
+  try {
+    const res = await fetch("/save-manga", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(manga)
+    });
+
+    const data = await res.json();
+    showToast(data.message);
+  } catch (err) {
+    console.error(err);
+    showToast("Something went wrong");
+  }
+});
+
+// ======================================
+// 4. CLERK AUTHENTICATION
+// ======================================
+
+function updateAuthUI() {
+  const loginBtn = document.getElementById("login-btn");
+  const userButton = document.getElementById("user-button");
+
+  if (window.Clerk && Clerk.isSignedIn) {
+    loginBtn.style.display = "none";
+    userButton.style.display = "inline-flex";
+    Clerk.mountUserButton(userButton);
+  } else {
+    if (window.Clerk) Clerk.unmountUserButton(userButton);
+    userButton.style.display = "none";
+    loginBtn.style.display = "inline-block";
+    loginBtn.onclick = () => Clerk.openSignIn();
+  }
+}
+
+window.addEventListener("load", async () => {
+  try {
+    await Clerk.load({
+      appearance: {
+        baseTheme: window.ClerkThemes?.dark,
+        variables: {
+          colorPrimary: "#e63946",
+          colorBackground: "#1c1c1c",
+          colorInputBackground: "#242424",
+          colorInputText: "#ffffff",
+          colorText: "#ffffff",
+          colorTextSecondary: "#aaaaaa",
+          borderRadius: "8px"
+        }
+      }
+    });
+
+    updateAuthUI();
+    Clerk.addListener(() => updateAuthUI());
+  } catch (err) {
+    console.error("Clerk failed on details page:", err);
+  }
+});
+
+// ======================================
+// 5. GSAP NAVBAR LOGO ANIMATION & GLOW
+// ======================================
+
+const mm = gsap.matchMedia();
+
+mm.add("(prefers-reduced-motion: no-preference)", () => {
+  const titleNav = document.getElementById("titlenav");
+
+  if (titleNav) {
+    const text = titleNav.textContent.trim();
+    titleNav.innerHTML = text
+      .split("")
+      .map(char => (char === " " ? " " : `<span class="logo-letter">${char}</span>`))
+      .join("");
+
+    const letters = titleNav.querySelectorAll(".logo-letter");
+
+    // Entrance stagger + crimson glow
+    gsap.fromTo(
+      letters,
+      { y: -15, opacity: 0 },
+      {
+        y: 0,
+        opacity: 1,
+        duration: 0.6,
+        stagger: 0.04,
+        ease: "back.out(1.7)"
+      }
+    );
+
+    // Ambient pulse glow
+    gsap.to(titleNav, {
+      textShadow: "0 0 14px rgba(230, 57, 70, 0.9), 0 0 26px rgba(255, 255, 255, 0.45)",
+      duration: 1.8,
+      repeat: -1,
+      yoyo: true,
+      ease: "sine.inOut"
+    });
+
+    // Hover wave + intense glow
+    titleNav.addEventListener("mouseenter", () => {
+      gsap.to(letters, {
+        y: -4,
+        color: "#e63946",
+        textShadow: "0 0 16px rgba(230, 57, 70, 1)",
+        duration: 0.25,
+        stagger: 0.025,
+        ease: "power2.out"
+      });
+    });
+
+    titleNav.addEventListener("mouseleave", () => {
+      gsap.to(letters, {
+        y: 0,
+        color: "#ffffff",
+        textShadow: "none",
+        duration: 0.3,
+        stagger: 0.02,
+        ease: "power2.out"
+      });
+    });
+  }
+});
+
+// Initialize page data
+loadViews();
+loadMangaDetails();

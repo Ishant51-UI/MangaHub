@@ -202,3 +202,17 @@ nav button:hover::after {
     color: white;
     cursor: pointer;
 }
+/* CLERK USER AVATAR */
+#user-button {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 1rem;
+}
+
+#user-button button {
+    margin-left: 0;
+}
+
+#user-button button::after {
+    display: none;
+}
