@@ -92,6 +92,34 @@ loadViews();
 // ======================================
 // 4. CLERK AUTHENTICATION
 // ======================================
+// ======================================
+// 4. CLERK AUTHENTICATION
+// ======================================
+
+function updateAuthUI() {
+    const loginBtn = document.getElementById("login-btn");
+    const userButton = document.getElementById("user-button");
+
+    if (Clerk.isSignedIn) {
+        if (loginBtn) loginBtn.style.display = "none";
+
+        if (userButton) {
+            userButton.style.display = "inline-block";
+            Clerk.mountUserButton(userButton);
+        }
+    } else {
+        if (userButton) {
+            Clerk.unmountUserButton(userButton);
+            userButton.style.display = "none";
+        }
+
+        if (loginBtn) {
+            loginBtn.style.display = "inline-block";
+            loginBtn.onclick = () => Clerk.openSignIn();
+        }
+    }
+}
+
 window.addEventListener("load", async () => {
     try {
         await Clerk.load({
@@ -100,68 +128,18 @@ window.addEventListener("load", async () => {
             }
         });
 
-        console.log("Clerk loaded");
+        // Set initial UI state
+        updateAuthUI();
 
-        const loginBtn = document.getElementById("login-btn");
-        const userButton = document.getElementById("user-button");
-
-        if (Clerk.isSignedIn) {
-            console.log("User is signed in");
-
-            if (loginBtn) loginBtn.style.display = "none";
-
-            if (userButton) {
-                userButton.style.display = "inline-block";
-                Clerk.mountUserButton(userButton);
-
-                gsap.fromTo(userButton,
-                    { y: -15, opacity: 0 },
-                    {
-                        y: 0,
-                        opacity: 1,
-                        duration: 0.5,
-                        ease: "power2.out",
-                        clearProps: "transform,opacity"
-                    }
-                );
-            }
-
-        } else {
-            console.log("User is not signed in");
-
-            if (loginBtn) {
-                loginBtn.style.display = "inline-block";
-
-                gsap.fromTo(loginBtn,
-                    { y: -15, opacity: 0 },
-                    {
-                        y: 0,
-                        opacity: 1,
-                        duration: 0.5,
-                        ease: "power2.out",
-                        clearProps: "transform,opacity"
-                    }
-                );
-
-                loginBtn.addEventListener("mouseenter", () => {
-                    gsap.to(loginBtn, { scale: 1.08, duration: 0.2, ease: "power2.out" });
-                });
-
-                loginBtn.addEventListener("mouseleave", () => {
-                    gsap.to(loginBtn, { scale: 1, duration: 0.2, ease: "power2.out" });
-                });
-
-                loginBtn.onclick = () => {
-                    Clerk.openSignIn();
-                };
-            }
-        }
+        // Automatically update UI right after login/logout without requiring a refresh
+        Clerk.addListener(({ user }) => {
+            updateAuthUI();
+        });
 
     } catch (error) {
         console.error("Clerk failed:", error);
     }
 });
-
 // ======================================
 // 5. MANGA CAROUSEL
 // ======================================

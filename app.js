@@ -1,27 +1,39 @@
+// ======================================
+// 1. IMPORTS & APP SETUP
+// ======================================
+
 require("dotenv").config();
 
 const express = require("express");
-
-const app = express();
-const port = 8000;
-
-const watchlists = {};
-
 const path = require("path");
 const db = require("./db");
 const { clerkMiddleware, getAuth } = require("@clerk/express");
+
+const app = express();
+const port = process.env.PORT || 8000;
+
+const watchlists = {};
 const mangaViews = {
   "cong-moshi-jueqi": 1,
   "wu-lian-dianfeng": 1,
   "jujutsu-kaisen": 1,
-
-  
   "the-swordman": 1
 };
-app.use(clerkMiddleware());
+
+
+// ======================================
+// 2. MIDDLEWARE (Static files BEFORE Clerk)
+// ======================================
+
+app.use(express.static(path.join(__dirname, "public")));
 app.use(express.urlencoded({ extended: true }));
-app.use(express.static("public"));
 app.use(express.json());
+app.use(clerkMiddleware());
+
+
+// ======================================
+// 3. VIEW COUNTER ROUTES
+// ======================================
 
 app.post('/increment-view', (req, res) => {
   const { mangaId } = req.body;
@@ -65,6 +77,12 @@ app.get('/views/:id', (req, res) => {
     }
   );
 });
+
+
+// ======================================
+// 4. MANGA & CHAPTER API ROUTES
+// ======================================
+
 app.get('/api/manga/:slug', (req, res) => {
   const slug = req.params.slug;
 
@@ -95,6 +113,7 @@ app.get('/api/manga/:slug', (req, res) => {
     }
   );
 });
+
 app.get('/api/manga/:slug/chapter/:chapterNumber', (req, res) => {
   const { slug, chapterNumber } = req.params;
 
@@ -130,6 +149,12 @@ app.get('/api/manga/:slug/chapter/:chapterNumber', (req, res) => {
     );
   });
 });
+
+
+// ======================================
+// 5. WATCHLIST ROUTES (PROTECTED)
+// ======================================
+
 app.post('/save-manga', (req, res) => {
   const { isAuthenticated, userId } = getAuth(req);
 
@@ -153,6 +178,7 @@ app.post('/save-manga', (req, res) => {
 
   res.json({ message: 'Manga added to your list' });
 });
+
 app.get('/watchlist-data', (req, res) => {
   const { isAuthenticated, userId } = getAuth(req);
 
@@ -162,13 +188,18 @@ app.get('/watchlist-data', (req, res) => {
 
   res.json(watchlists[userId] || []);
 });
+
+
+// ======================================
+// 6. PAGE & AUTH HELPER ROUTES
+// ======================================
+
 // app.get("/logout", (req, res, next) => {
 //   req.logout(function (err) {
 //     if (err) return next(err);
 //     res.redirect("/");
 //   });
 // });
-
 
 app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "home.html"));
@@ -187,9 +218,15 @@ function ensureAuthenticated(req, res, next) {
 
   return res.redirect("/");
 }
+
 app.get("/error", (req, res) => {
   res.send("Login Failed. Please try again.");
 });
+
+
+// ======================================
+// 7. START SERVER
+// ======================================
 
 app.listen(port, () => {
   console.log(`App running at http://localhost:${port}`);
