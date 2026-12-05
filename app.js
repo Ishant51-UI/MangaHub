@@ -154,6 +154,7 @@ app.get("/api/manga", async (req, res) => {
 });
 
 // Get single manga details + English chapters (matches manga-detail.js)
+// Get single manga details + English chapters (matches manga-detail.js)
 app.get("/api/manga/:id", async (req, res) => {
   const mangaId = req.params.id;
   const cacheKey = `detail:${mangaId}`;
@@ -165,7 +166,7 @@ app.get("/api/manga/:id", async (req, res) => {
     const [mangaRes, feedRes] = await Promise.all([
       fetch(`${MANGADEX_API}/manga/${mangaId}?includes[]=cover_art`, { headers: MANGADEX_HEADERS }),
       fetch(
-        `${MANGADEX_API}/manga/${mangaId}/feed?translatedLanguage[]=en&includeExternalUrl=0&order[chapter]=asc&limit=100`,
+        `${MANGADEX_API}/manga/${mangaId}/feed?translatedLanguage[]=en&order[chapter]=asc&limit=100`,
         { headers: MANGADEX_HEADERS }
       )
     ]);
@@ -189,26 +190,32 @@ app.get("/api/manga/:id", async (req, res) => {
       slug: item.id,
       title: extractEnglishText(item.attributes.title, "Untitled"),
       description: extractEnglishText(item.attributes.description, "No description available."),
-      cover_image: rawCover ? `/api/proxy-image?url=${encodeURIComponent(rawCover)}` : "/images/cover3.jpg"
+      cover_image: rawCover ? `/api/proxy-image?url=${encodeURIComponent(rawCover)}` : ""
     };
 
-    // Deduplicate chapters by chapter number (keeps first English scanlation per chapter)
-    const seenChapters = new Set();
-    const chapters = [];
+    // Deduplicate chapters by chapter number, preferring readable MangaDex-hosted chapters over external links
+    const chapterMap = new Map();
 
     for (const ch of feedJson.data || []) {
-      const chNum = ch.attributes.chapter || "1";
-      if (seenChapters.has(chNum)) continue;
-      seenChapters.add(chNum);
+      const chNum = ch.attributes.chapter || "0";
+      const isExternal = Boolean(ch.attributes.externalUrl) || ch.attributes.pages === 0;
+      const existing = chapterMap.get(chNum);
 
-      chapters.push({
-        id: ch.id, // MangaDex chapter UUID
-        chapter_number: chNum,
-        title: ch.attributes.title || `Chapter ${chNum}`
-      });
+      // Keep if unseen, or replace an external link with a readable MangaDex chapter
+      if (!existing || (existing.isExternal && !isExternal)) {
+        chapterMap.set(chNum, {
+          id: ch.id,
+          chapter_number: chNum,
+          title: ch.attributes.title || `Chapter ${chNum}`,
+          isExternal,
+          externalUrl: ch.attributes.externalUrl || null
+        });
+      }
     }
 
+    const chapters = Array.from(chapterMap.values());
     const payload = { manga, chapters };
+
     setCache(cacheKey, payload);
     res.json(payload);
   } catch (err) {

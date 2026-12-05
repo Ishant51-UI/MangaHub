@@ -4,6 +4,7 @@
 
 const params = new URLSearchParams(window.location.search);
 const mangaId = params.get("id");
+let firstReadableChapter = null;
 
 function toggleSidebar() {
   document.getElementById("sidebar").classList.toggle("active");
@@ -19,8 +20,12 @@ function showToast(message) {
   }, 3000);
 }
 
-function openChapter(mangaSlug, chapterNumber) {
-  window.location.href = `/reader.html?id=${mangaSlug}&chapter=${chapterNumber}`;
+function openChapter(mangaSlug, chapterNumber, externalUrl = null) {
+  if (externalUrl) {
+    window.open(externalUrl, "_blank", "noopener,noreferrer");
+    return;
+  }
+  window.location.href = `/reader.html?id=${mangaSlug}&chapter=${encodeURIComponent(chapterNumber)}`;
 }
 
 // ======================================
@@ -58,10 +63,23 @@ function loadMangaDetails() {
       const chapterList = document.getElementById("chapter-list");
       chapterList.innerHTML = "";
 
+      if (!data.chapters || data.chapters.length === 0) {
+        chapterList.innerHTML = `<p style="color:#999; padding:1rem 0;">No English chapters available for this title on MangaDex.</p>`;
+        return;
+      }
+
+      const readable = data.chapters.find(ch => !ch.isExternal);
+      firstReadableChapter = readable ? readable.chapter_number : null;
+
       data.chapters.forEach(chapter => {
+        const badge = chapter.isExternal
+          ? `<span style="font-size:0.75rem; color:#e63946; margin-left:8px;">(Official External ↗)</span>`
+          : "";
+        const extArg = chapter.externalUrl ? `'${chapter.externalUrl}'` : "null";
+
         chapterList.innerHTML += `
-          <div class="chapter-card" onclick="openChapter('${mangaId}', ${chapter.chapter_number})">
-            <h4>Chapter ${chapter.chapter_number} - ${chapter.title}</h4>
+          <div class="chapter-card" onclick="openChapter('${mangaId}', '${chapter.chapter_number}', ${extArg})">
+            <h4>Chapter ${chapter.chapter_number} - ${chapter.title} ${badge}</h4>
           </div>
         `;
       });
@@ -74,7 +92,11 @@ function loadMangaDetails() {
 // ======================================
 
 document.getElementById("read-btn").addEventListener("click", () => {
-  window.location.href = `/reader.html?id=${mangaId}&chapter=1`;
+  if (!firstReadableChapter) {
+    showToast("No readable chapters hosted directly—check official links below");
+    return;
+  }
+  window.location.href = `/reader.html?id=${mangaId}&chapter=${encodeURIComponent(firstReadableChapter)}`;
 });
 
 document.getElementById("save-btn").addEventListener("click", async () => {
@@ -130,6 +152,9 @@ function updateAuthUI() {
 window.addEventListener("load", async () => {
   try {
     await Clerk.load({
+      ui: {
+        ClerkUI: window.__internal_ClerkUICtor
+      },
       appearance: {
         baseTheme: window.ClerkThemes?.dark,
         variables: {
@@ -169,7 +194,6 @@ mm.add("(prefers-reduced-motion: no-preference)", () => {
 
     const letters = titleNav.querySelectorAll(".logo-letter");
 
-    // Entrance stagger + crimson glow
     gsap.fromTo(
       letters,
       { y: -15, opacity: 0 },
@@ -182,7 +206,6 @@ mm.add("(prefers-reduced-motion: no-preference)", () => {
       }
     );
 
-    // Ambient pulse glow
     gsap.to(titleNav, {
       textShadow: "0 0 14px rgba(230, 57, 70, 0.9), 0 0 26px rgba(255, 255, 255, 0.45)",
       duration: 1.8,
@@ -191,7 +214,6 @@ mm.add("(prefers-reduced-motion: no-preference)", () => {
       ease: "sine.inOut"
     });
 
-    // Hover wave + intense glow
     titleNav.addEventListener("mouseenter", () => {
       gsap.to(letters, {
         y: -4,
