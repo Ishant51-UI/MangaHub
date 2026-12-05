@@ -62,7 +62,24 @@ function loadMangaDetails() {
 
       const chapterList = document.getElementById("chapter-list");
       chapterList.innerHTML = "";
+      const tagsContainer = document.getElementById("manga-tags");
+      if (tagsContainer) {
+        const pills = [];
 
+        if (data.manga.status) {
+          pills.push(`<span class="tag-pill status-badge">${data.manga.status}</span>`);
+        }
+        if (data.manga.year) {
+          pills.push(`<span class="tag-pill">${data.manga.year}</span>`);
+        }
+        if (Array.isArray(data.manga.tags)) {
+          data.manga.tags.forEach(tag => {
+            pills.push(`<span class="tag-pill">${tag.name}</span>`);
+          });
+        }
+
+        tagsContainer.innerHTML = pills.join("");
+      }
       if (!data.chapters || data.chapters.length === 0) {
         chapterList.innerHTML = `<p style="color:#999; padding:1rem 0;">No English chapters available for this title on MangaDex.</p>`;
         return;

@@ -191,12 +191,24 @@ app.get("/api/manga/:id", async (req, res) => {
       ? `https://uploads.mangadex.org/covers/${item.id}/${fileName}.512.jpg`
       : "";
 
+// Extract genres, themes, and format badges from MangaDex tags
+    const tags = (item.attributes.tags || [])
+      .filter(tag => ["genre", "theme", "format"].includes(tag.attributes?.group))
+      .map(tag => ({
+        name: extractEnglishText(tag.attributes.name, ""),
+        group: tag.attributes.group
+      }))
+      .filter(t => t.name);
+
     const manga = {
       id: item.id,
       slug: item.id,
       title: extractEnglishText(item.attributes.title, "Untitled"),
       description: extractEnglishText(item.attributes.description, "No description available."),
-      cover_image: rawCover ? `/api/proxy-image?url=${encodeURIComponent(rawCover)}` : ""
+      cover_image: rawCover ? `/api/proxy-image?url=${encodeURIComponent(rawCover)}` : "",
+      status: item.attributes.status || "unknown", // e.g., "ongoing", "completed"
+      year: item.attributes.year || null,
+      tags
     };
 
     // Deduplicate chapters by chapter number, preferring readable MangaDex-hosted chapters over external links
