@@ -1,23 +1,5 @@
 gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
 
-// ======================================
-// 1. SEARCH MANGA
-// ======================================
-
-// const searchInput = document.getElementById("search-input");
-
-// if (searchInput) {
-//     searchInput.addEventListener("input", function () {
-//         const searchValue = this.value.toLowerCase();
-//         const mangaCards = document.querySelectorAll(".manga-card");
-
-//         mangaCards.forEach(card => {
-//             const title = card.querySelector("h3")?.textContent.toLowerCase() || "";
-
-//             card.style.display = title.includes(searchValue) ? "block" : "none";
-//         });
-//     });
-// }
 
 
 // ======================================
@@ -53,41 +35,100 @@ function toggleSidebar() {
 // 3. MANGA VIEW COUNTS
 // ======================================
 
-async function loadViews() {
-    const mangaIds = [
-        "cong-moshi-jueqi",
-        "wu-lian-dianfeng",
-        "jujutsu-kaisen",
-        "the-swordman"
-    ];
+// ======================================
+// MANGADEX DYNAMIC HOME, VIEWS & SEARCH LOADER
+// ======================================
 
-    for (const id of mangaIds) {
-        try {
-            const res = await fetch(`/views/${id}`);
-            const data = await res.json();
+async function updateCardViews(mangaList) {
+  for (const manga of mangaList) {
+    try {
+      const res = await fetch(`/views/${manga.id}`);
+      const data = await res.json();
+      let formattedViews = data.views || 0;
 
-            let formattedViews = data.views;
+      if (formattedViews >= 1000000) {
+        formattedViews = (formattedViews / 1000000).toFixed(2) + "m";
+      } else if (formattedViews >= 1000) {
+        formattedViews = (formattedViews / 1000).toFixed(2) + "k";
+      }
 
-            if (data.views >= 1000000) {
-                formattedViews = (data.views / 1000000).toFixed(2) + "m";
-            } else if (data.views >= 1000) {
-                formattedViews = (data.views / 1000).toFixed(2) + "k";
-            }
-
-            const viewElement = document.getElementById(`${id}-views`);
-
-            if (viewElement) {
-                viewElement.textContent = `${formattedViews} views`;
-            }
-
-        } catch (error) {
-            console.error(`Failed to load views for ${id}:`, error);
-        }
+      const viewEl = document.getElementById(`${manga.id}-views`);
+      if (viewEl) {
+        viewEl.textContent = `${formattedViews} views`;
+      }
+    } catch (err) {
+      // Ignore individual view fetch errors
     }
+  }
 }
 
-loadViews();
+async function loadHomeCatalog(searchQuery = "") {
+  const grids = document.querySelectorAll(".manga-grid");
+  const featuredSlides = document.querySelectorAll(".featured-slide");
 
+  try {
+    const endpoint = searchQuery
+      ? `/api/manga?q=${encodeURIComponent(searchQuery)}&limit=18`
+      : `/api/manga?limit=21`;
+
+    const res = await fetch(endpoint);
+    const mangaList = await res.json();
+
+    if (!Array.isArray(mangaList) || mangaList.length === 0) return;
+
+    // 1. Update Featured Slider (only on initial load, not while searching)
+    if (!searchQuery && featuredSlides.length > 0) {
+      featuredSlides.forEach((slide, idx) => {
+        const manga = mangaList[idx];
+        if (!manga) return;
+
+        const img = slide.querySelector("img");
+        const title = slide.querySelector("h2");
+        const desc = slide.querySelector("p");
+        const link = slide.querySelector("a");
+
+        if (img) img.src = manga.cover_image;
+        if (title) title.textContent = manga.title;
+        if (desc) desc.textContent = manga.description.slice(0, 140) + "...";
+        if (link) link.href = `/manga.html?id=${manga.id}`;
+      });
+    }
+
+    // 2. Populate Popular Manga (grid 0) & Top 10 Manga (grid 1)
+    const catalogPool = searchQuery ? mangaList : mangaList.slice(3);
+
+    grids.forEach((grid, gridIdx) => {
+      const items = searchQuery
+        ? catalogPool
+        : catalogPool.slice(gridIdx * 9, gridIdx * 9 + 9);
+
+      if (items.length === 0) return;
+
+      grid.innerHTML = items
+        .map(
+          manga => `
+            <div class="manga-card ready" onclick="window.location.href='/manga.html?id=${manga.id}'">
+              <img src="${manga.cover_image}" alt="${manga.title}" loading="lazy">
+              <h3>${manga.title}</h3>
+              <p id="${manga.id}-views">0 views</p>
+            </div>
+          `
+        )
+        .join("");
+    });
+
+    // Populate view counts & refresh ScrollTrigger offsets for new card heights
+    updateCardViews(catalogPool);
+    if (window.ScrollTrigger) ScrollTrigger.refresh();
+  } catch (err) {
+    console.error("Failed to load MangaDex catalog:", err);
+  }
+}
+
+
+
+// Trigger initial load immediately!
+loadHomeCatalog();
 
 // ======================================
 // 4. CLERK AUTHENTICATION
@@ -484,64 +525,7 @@ if (hamburger) {
 // MANGADEX DYNAMIC HOME & SEARCH LOADER
 // ======================================
 
-async function loadHomeCatalog(searchQuery = "") {
-  const grids = document.querySelectorAll(".manga-grid");
-  const featuredSlides = document.querySelectorAll(".featured-slide");
 
-  try {
-    const endpoint = searchQuery
-      ? `/api/manga?q=${encodeURIComponent(searchQuery)}&limit=18`
-      : `/api/manga?limit=21`;
-
-    const res = await fetch(endpoint);
-    const mangaList = await res.json();
-
-    if (!Array.isArray(mangaList) || mangaList.length === 0) return;
-
-    // 1. Update Featured Slider (only on initial load, not while searching)
-    if (!searchQuery && featuredSlides.length > 0) {
-      featuredSlides.forEach((slide, idx) => {
-        const manga = mangaList[idx];
-        if (!manga) return;
-
-        const img = slide.querySelector("img");
-        const title = slide.querySelector("h2");
-        const desc = slide.querySelector("p");
-        const link = slide.querySelector("a");
-
-        if (img) img.src = manga.cover_image;
-        if (title) title.textContent = manga.title;
-        if (desc) desc.textContent = manga.description.slice(0, 140) + "...";
-        if (link) link.href = `/manga.html?id=${manga.id}`;
-      });
-    }
-
-    // 2. Populate Popular Manga (grid 0) & Top 10 Manga (grid 1)
-    const catalogPool = searchQuery ? mangaList : mangaList.slice(3);
-
-    grids.forEach((grid, gridIdx) => {
-      const items = searchQuery
-        ? catalogPool
-        : catalogPool.slice(gridIdx * 9, gridIdx * 9 + 9);
-
-      if (items.length === 0) return;
-
-      grid.innerHTML = items
-        .map(
-          manga => `
-            <div class="manga-card" onclick="window.location.href='/manga.html?id=${manga.id}'">
-              <img src="${manga.cover_image}" alt="${manga.title}" loading="lazy">
-              <h3>${manga.title}</h3>
-              <p id="${manga.id}-views">Read Now</p>
-            </div>
-          `
-        )
-        .join("");
-    });
-  } catch (err) {
-    console.error("Failed to load MangaDex catalog:", err);
-  }
-}
 
 // Replace BOTH your old searchInput block and the new one with this single block:
 const searchInput = document.getElementById("search-input");
