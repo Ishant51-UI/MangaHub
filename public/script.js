@@ -4,20 +4,20 @@ gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
 // 1. SEARCH MANGA
 // ======================================
 
-const searchInput = document.getElementById("search-input");
+// const searchInput = document.getElementById("search-input");
 
-if (searchInput) {
-    searchInput.addEventListener("input", function () {
-        const searchValue = this.value.toLowerCase();
-        const mangaCards = document.querySelectorAll(".manga-card");
+// if (searchInput) {
+//     searchInput.addEventListener("input", function () {
+//         const searchValue = this.value.toLowerCase();
+//         const mangaCards = document.querySelectorAll(".manga-card");
 
-        mangaCards.forEach(card => {
-            const title = card.querySelector("h3")?.textContent.toLowerCase() || "";
+//         mangaCards.forEach(card => {
+//             const title = card.querySelector("h3")?.textContent.toLowerCase() || "";
 
-            card.style.display = title.includes(searchValue) ? "block" : "none";
-        });
-    });
-}
+//             card.style.display = title.includes(searchValue) ? "block" : "none";
+//         });
+//     });
+// }
 
 
 // ======================================
@@ -543,7 +543,7 @@ async function loadHomeCatalog(searchQuery = "") {
   }
 }
 
-// Live search input (#search-input)
+// Replace BOTH your old searchInput block and the new one with this single block:
 const searchInput = document.getElementById("search-input");
 if (searchInput) {
   let debounceTimer;
@@ -554,6 +554,3 @@ if (searchInput) {
     }, 400);
   });
 }
-
-// Load real MangaDex data when home page opens
-loadHomeCatalog();
