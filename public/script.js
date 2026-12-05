@@ -185,9 +185,20 @@ window.addEventListener("load", async () => {
 // 5. MANGA CAROUSEL
 // ======================================
 
+// ======================================
+// 5. MANGA CAROUSEL
+// ======================================
+
 function scrollManga(direction, button) {
-    const carousel = button.closest(".manga-carousel");
+    const triggerBtn = button || window.event?.currentTarget || window.event?.target;
+    const carousel = triggerBtn
+        ? triggerBtn.closest(".manga-carousel")
+        : document.querySelector(".manga-carousel");
+
+    if (!carousel) return;
+
     const mangaGrid = carousel.querySelector(".manga-grid");
+    if (!mangaGrid) return;
 
     mangaGrid.scrollBy({
         left: direction * 400,
