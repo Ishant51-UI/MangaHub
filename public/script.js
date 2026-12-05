@@ -203,16 +203,16 @@ async function loadHomeCatalog(searchQuery = "") {
   }
 }
 
-const searchInput = document.getElementById("search-input");
-if (searchInput) {
-  let debounceTimer;
-  searchInput.addEventListener("input", e => {
-    clearTimeout(debounceTimer);
-    const val = e.target.value.trim();
-    debounceTimer = setTimeout(() => {
-      loadHomeCatalog(val);
-    }, 300);
-  });
+// const searchInput = document.getElementById("search-input");
+// if (searchInput) {
+//   let debounceTimer;
+//   searchInput.addEventListener("input", e => {
+//     clearTimeout(debounceTimer);
+//     const val = e.target.value.trim();
+//     debounceTimer = setTimeout(() => {
+//       loadHomeCatalog(val);
+//     }, 300);
+//   });
 
   // Hide dropdown when clicking outside
   document.addEventListener("click", e => {
@@ -221,7 +221,7 @@ if (searchInput) {
       dropdown.style.display = "none";
     }
   });
-}
+
 
 // Initial catalog load
 loadHomeCatalog();
