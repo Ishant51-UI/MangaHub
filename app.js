@@ -319,7 +319,20 @@ app.get("/watchlist-data", (req, res) => {
   res.json(watchlists[userId] || []);
 });
 
+app.delete("/remove-manga/:slug", (req, res) => {
+  const { isAuthenticated, userId } = getAuth(req);
 
+  if (!isAuthenticated) {
+    return res.status(401).json({ message: "Please login first" });
+  }
+
+  const slug = req.params.slug;
+  if (watchlists[userId]) {
+    watchlists[userId] = watchlists[userId].filter(m => m.slug !== slug);
+  }
+
+  res.json({ message: "Removed from your list" });
+});
 // ======================================
 // 7. PAGE & AUTH HELPER ROUTES
 // ======================================

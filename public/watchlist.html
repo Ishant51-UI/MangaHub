@@ -1,35 +1,208 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <title>My Manga List</title>
-  <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Manga List - Manga Hub</title>
+  <link rel="stylesheet" href="/css/header.css">
+  <link rel="stylesheet" href="/css/footer.css">
+  <link rel="stylesheet" href="/css/watchlist.css">
 </head>
 <body>
+
   <header>
-    <h1>My Manga List</h1>
+    <h1><a href="/" style="text-decoration:none; color:inherit;"><span id="titlenav">Manga Hub</span></a></h1>
+    <nav>
+      <a href="/">Home</a>
+      <a href="/#popular-manga">All Manga</a>
+      <a href="#">App</a>
+
+      <button id="login-btn" type="button">Login</button>
+      <div id="user-button" style="display:none;"></div>
+
+      <span class="hamburger" onclick="toggleSidebar()">&#9776;</span>
+    </nav>
   </header>
 
-  <div id="watchlist-container" class="manga-grid"></div>
+  <div id="sidebar" class="sidebar">
+    <span class="close-btn" onclick="toggleSidebar()">&times;</span>
+    <a href="/">Home</a>
+    <a href="/watchlist.html">My Manga List</a>
+  </div>
+
+  <main class="watchlist-main">
+    <div class="watchlist-header">
+      <h2>My Manga List</h2>
+      <span id="watchlist-count"></span>
+    </div>
+
+    <div id="watchlist-container" class="watchlist-grid"></div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h2>Manga <span>Hub</span></h2>
+        <p>
+          Discover new worlds, explore legendary stories,
+          and enjoy your favourite manga — all in one place.
+        </p>
+      </div>
+
+      <div class="footer-links">
+        <h3>Quick Links</h3>
+        <a href="/">Home</a>
+        <a href="/#popular-manga">Browse Manga</a>
+        <a href="/watchlist.html">My Watchlist</a>
+      </div>
+
+      <div class="footer-links">
+        <h3>Explore</h3>
+        <a href="/#featured">Featured Manga</a>
+        <a href="/#popular-manga">Popular Manga</a>
+        <a href="/#top-manga">Top Manga</a>
+      </div>
+
+      <div class="footer-links">
+        <h3>About</h3>
+        <a href="mailto:your-email@example.com">Contact Us</a>
+        <a href="#">About Manga Hub</a>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <p>© 2026 Manga Hub. All rights reserved.</p>
+      <p>Made with ❤️ for manga lovers.</p>
+    </div>
+  </footer>
+
+  <!-- Clerk UI & SDK -->
+  <script
+    defer
+    crossorigin="anonymous"
+    src="https://fun-husky-6768.clerk.accounts.dev/npm/@clerk/ui@1/dist/ui.browser.js">
+  </script>
+  <script
+    crossorigin="anonymous"
+    data-clerk-publishable-key="pk_test_ZnVuLWh1c2t5LTY3NjguY2xlcmsuYWNjb3VudHMuZGV2JA"
+    src="https://fun-husky-6768.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js">
+  </script>
 
   <script>
-    async function loadWatchlist() {
-      const res = await fetch('/watchlist-data');
-      const mangas = await res.json();
-
-      const container = document.getElementById('watchlist-container');
-      container.innerHTML = '';
-
-      mangas.forEach(manga => {
-        container.innerHTML += `
-          <div class="manga-card">
-            <img src="${manga.image}">
-            <h3>${manga.title}</h3>
-          </div>
-        `;
-      });
+    function toggleSidebar() {
+      document.getElementById("sidebar")?.classList.toggle("active");
     }
 
-    loadWatchlist();
+    function updateAuthUI() {
+      const loginBtn = document.getElementById("login-btn");
+      const userButton = document.getElementById("user-button");
+
+      if (window.Clerk && Clerk.isSignedIn) {
+        if (loginBtn) loginBtn.style.display = "none";
+        if (userButton) {
+          userButton.style.display = "inline-flex";
+          Clerk.mountUserButton(userButton);
+        }
+      } else {
+        if (window.Clerk && userButton) Clerk.unmountUserButton(userButton);
+        if (userButton) userButton.style.display = "none";
+        if (loginBtn) {
+          loginBtn.style.display = "inline-block";
+          loginBtn.onclick = () => Clerk.openSignIn();
+        }
+      }
+    }
+
+    async function loadWatchlist() {
+      const container = document.getElementById("watchlist-container");
+      const countEl = document.getElementById("watchlist-count");
+
+      if (!window.Clerk || !Clerk.isSignedIn || !Clerk.session) {
+        container.className = "";
+        countEl.textContent = "";
+        container.innerHTML = `
+          <div class="empty-state">
+            <h3>Sign in to view your Manga List</h3>
+            <p>Save your favourite series and pick up right where you left off.</p>
+            <button type="button" onclick="Clerk.openSignIn()">Login Now</button>
+          </div>
+        `;
+        return;
+      }
+
+      try {
+        const token = await Clerk.session.getToken();
+        const res = await fetch("/watchlist-data", {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const mangas = await res.json();
+
+        countEl.textContent = `${mangas.length} saved`;
+
+        if (!Array.isArray(mangas) || mangas.length === 0) {
+          container.className = "";
+          container.innerHTML = `
+            <div class="empty-state">
+              <h3>Your list is empty</h3>
+              <p>Browse popular manga and click "Save To List" to add titles here.</p>
+              <a href="/#popular-manga">Explore Manga</a>
+            </div>
+          `;
+          return;
+        }
+
+        container.className = "watchlist-grid";
+        container.innerHTML = mangas
+          .map(
+            manga => `
+              <div class="watchlist-card" id="card-${manga.slug}">
+                <img src="${manga.image}" alt="${manga.title}" onclick="window.location.href='/manga.html?id=${manga.slug}'">
+                <div class="watchlist-card-body">
+                  <h3 onclick="window.location.href='/manga.html?id=${manga.slug}'">${manga.title}</h3>
+                  <div class="watchlist-actions">
+                    <button class="btn-read-item" onclick="window.location.href='/manga.html?id=${manga.slug}'">Read</button>
+                    <button class="btn-remove-item" onclick="removeManga('${manga.slug}')">Remove</button>
+                  </div>
+                </div>
+              </div>
+            `
+          )
+          .join("");
+      } catch (err) {
+        console.error("Failed to load watchlist:", err);
+      }
+    }
+
+    async function removeManga(slug) {
+      if (!window.Clerk || !Clerk.session) return;
+      try {
+        const token = await Clerk.session.getToken();
+        await fetch(`/remove-manga/${encodeURIComponent(slug)}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        loadWatchlist();
+      } catch (err) {
+        console.error("Failed to remove manga:", err);
+      }
+    }
+
+    window.addEventListener("load", async () => {
+      try {
+        await Clerk.load({
+          ui: { ClerkUI: window.__internal_ClerkUICtor }
+        });
+        updateAuthUI();
+        loadWatchlist();
+
+        Clerk.addListener(() => {
+          updateAuthUI();
+          loadWatchlist();
+        });
+      } catch (err) {
+        console.error("Clerk failed on watchlist:", err);
+      }
+    });
   </script>
 </body>
 </html>
