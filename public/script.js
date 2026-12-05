@@ -96,9 +96,6 @@ async function updateCardViews(mangaList) {
 }
 
 async function loadHomeCatalog(searchQuery = "") {
-    if (!searchQuery) {
-      initHero3DStage(mangaList);
-    }
   const grids = document.querySelectorAll(".manga-grid");
   const featuredSlides = document.querySelectorAll(".featured-slide");
   const dropdown = ensureSearchDropdown();
@@ -124,6 +121,11 @@ async function loadHomeCatalog(searchQuery = "") {
     const mangaList = await res.json();
 
     if (!Array.isArray(mangaList)) return;
+
+    // Populate 3D floating hero covers after mangaList is fetched
+    if (!searchQuery && typeof initHero3DStage === "function") {
+      initHero3DStage(mangaList);
+    }
 
     // Render live search dropdown when typing
     if (searchQuery && dropdown) {
@@ -201,16 +203,16 @@ async function loadHomeCatalog(searchQuery = "") {
   }
 }
 
-// const searchInput = document.getElementById("search-input");
-// if (searchInput) {
-//   let debounceTimer;
-//   searchInput.addEventListener("input", e => {
-//     clearTimeout(debounceTimer);
-//     const val = e.target.value.trim();
-//     debounceTimer = setTimeout(() => {
-//       loadHomeCatalog(val);
-//     }, 300);
-//   });
+const searchInput = document.getElementById("search-input");
+if (searchInput) {
+  let debounceTimer;
+  searchInput.addEventListener("input", e => {
+    clearTimeout(debounceTimer);
+    const val = e.target.value.trim();
+    debounceTimer = setTimeout(() => {
+      loadHomeCatalog(val);
+    }, 300);
+  });
 
   // Hide dropdown when clicking outside
   document.addEventListener("click", e => {
@@ -219,7 +221,7 @@ async function loadHomeCatalog(searchQuery = "") {
       dropdown.style.display = "none";
     }
   });
-
+}
 
 // Initial catalog load
 loadHomeCatalog();
