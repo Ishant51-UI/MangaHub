@@ -4,9 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Manga Details</title>
-  <link rel="stylesheet" href="css/header.css">
-  <link rel="stylesheet" href="/css/footer.css">
-  <link rel="stylesheet" href="css/mangadetail.css">
+  <link rel="stylesheet" href="/css/header.css">
+  <link rel="stylesheet" href="/css/mangadetail.css">
 </head>
 <body>
 
@@ -15,7 +14,7 @@
     <div id="toast" class="toast"></div>
     <nav>
       <a href="/">Home</a>
-      <a href="#">All Manga</a>
+      <a href="/#popular-manga">All Manga</a>
       <a href="#">App</a>
 
       <button id="login-btn" style="display:none;">Login</button>
@@ -32,10 +31,10 @@
   </div>
 
   <div class="manga-detail-container">
-    <img id="manga-image" src="/images/cover3.jpg" alt="Manga Cover">
+    <img id="manga-image" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Manga Cover">
 
     <div class="manga-info">
-      <h2 id="manga-title"></h2>
+      <h2 id="manga-title">Loading...</h2>
       <p id="manga-description"></p>
       <p id="manga-views">Loading views...</p>
       <p>Read the latest chapters and save this manga to your list.</p>
@@ -49,63 +48,60 @@
     <h3>Chapters</h3>
     <div class="chapter-list" id="chapter-list"></div>
   </div>
+
   <footer class="site-footer">
     <div class="footer-content">
+      <div class="footer-brand">
+        <h2>Manga <span>Hub</span></h2>
+        <p>
+          Discover new worlds, explore legendary stories,
+          and enjoy your favourite manga — all in one place.
+        </p>
+      </div>
 
-        <!-- Brand -->
-        <div class="footer-brand">
-            <h2>Manga <span>Hub</span></h2>
-            <p>
-                Discover new worlds, explore legendary stories,
-                and enjoy your favourite manga — all in one place.
-            </p>
-        </div>
+      <div class="footer-links">
+        <h3>Quick Links</h3>
+        <a href="/">Home</a>
+        <a href="/#popular-manga">Browse Manga</a>
+        <a href="/watchlist.html">My Watchlist</a>
+      </div>
 
-        <!-- Quick Links -->
-        <div class="footer-links">
-            <h3>Quick Links</h3>
-            <a href="/">Home</a>
-            <a href="/#popular-manga">Browse Manga</a>
-            <a href="/watchlist.html">My Watchlist</a>
-        </div>
+      <div class="footer-links">
+        <h3>Explore</h3>
+        <a href="/#featured">Featured Manga</a>
+        <a href="/#popular-manga">Popular Manga</a>
+        <a href="/#top-manga">Top Manga</a>
+      </div>
 
-        <!-- Explore -->
-        <div class="footer-links">
-            <h3>Explore</h3>
-            <a href="/#featured">Featured Manga</a>
-            <a href="/#popular-manga">Popular Manga</a>
-            <a href="/#top-manga">Top Manga</a>
-        </div>
-
-        <!-- Contact -->
-        <div class="footer-links">
-            <h3>About</h3>
-            <a href="mailto:your-email@example.com">Contact Us</a>
-            <a href="#">About Manga Hub</a>
-        </div>
-
+      <div class="footer-links">
+        <h3>About</h3>
+        <a href="mailto:your-email@example.com">Contact Us</a>
+        <a href="#">About Manga Hub</a>
+      </div>
     </div>
 
     <div class="footer-bottom">
-        <p>© 2026 Manga Hub. All rights reserved.</p>
-        <p>Made with ❤️ for manga lovers.</p>
+      <p>© 2026 Manga Hub. All rights reserved.</p>
+      <p>Made with ❤️ for manga lovers.</p>
     </div>
-</footer>
+  </footer>
 
-  <!-- REPLACE THIS TAG WITH YOUR REAL CLERK <script> TAG FROM home.html -->
+  <!-- Real Clerk UI & SDK matching home.html -->
   <script
-    async
+    defer
     crossorigin="anonymous"
-    data-clerk-publishable-key="YOUR_REAL_PUBLISHABLE_KEY_FROM_HOME_HTML"
-    src="https://YOUR_REAL_FRONTEND_API_FROM_HOME_HTML/npm/@clerk/clerk-js@latest/dist/clerk.browser.js"
-    type="text/javascript">
+    src="https://fun-husky-6768.clerk.accounts.dev/npm/@clerk/ui@1/dist/ui.browser.js">
   </script>
-  <script src="https://cdn.jsdelivr.net/npm/@clerk/themes@latest/dist/themes.browser.js"></script>
+  <script
+    crossorigin="anonymous"
+    data-clerk-publishable-key="pk_test_ZnVuLWh1c2t5LTY3NjguY2xlcmsuYWNjb3VudHMuZGV2JA"
+    src="https://fun-husky-6768.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js">
+  </script>
 
   <!-- GSAP Core -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.14.2/gsap.min.js"></script>
 
-  <!-- Separate script just for Manga Details -->
-<script src="/mangadetails.js"></script>
+  <!-- Manga Details Script (adjust path if inside /js/mangadetails.js) -->
+  <script src="/js/mangadetails.js"></script>
 </body>
 </html>
