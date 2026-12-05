@@ -49,8 +49,12 @@ function extractEnglishText(obj, fallback = "") {
 app.use(express.static(path.join(__dirname, "public")));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
-app.use(clerkMiddleware());
-
+app.use(
+  clerkMiddleware({
+    publishableKey: process.env.CLERK_PUBLISHABLE_KEY,
+    secretKey: process.env.CLERK_SECRET_KEY
+  })
+);
 
 // ======================================
 // 3. IMAGE PROXY (Bypasses MangaDex Hotlink Block)
@@ -286,19 +290,33 @@ app.get("/api/manga/:id/chapter/:chapterNumber", async (req, res) => {
 // 6. WATCHLIST ROUTES (PROTECTED)
 // ======================================
 
-app.post("/save-manga", (req, res) => {
-  const { isAuthenticated, userId } = getAuth(req);
+// ======================================
+// 6. WATCHLIST ROUTES (PROTECTED)
+// ======================================
 
-  if (!isAuthenticated) {
-    return res.status(401).json({ message: "Please login first" });
+app.post("/save-manga", (req, res) => {
+  const auth = getAuth(req);
+
+  if (!auth.isAuthenticated || !auth.userId) {
+    console.error("Auth failed on /save-manga:", {
+      hasAuthHeader: Boolean(req.headers.authorization),
+      hasSecretKey: Boolean(process.env.CLERK_SECRET_KEY),
+      hasPubKey: Boolean(process.env.CLERK_PUBLISHABLE_KEY),
+      reason: auth.reason || "unauthenticated"
+    });
+    return res.status(401).json({
+      message: "Please login first (session not verified)"
+    });
   }
+
+  const userId = auth.userId;
 
   if (!watchlists[userId]) {
     watchlists[userId] = [];
   }
 
   const alreadyExists = watchlists[userId].some(
-    manga => manga.title === req.body.title
+    manga => manga.slug === req.body.slug || manga.title === req.body.title
   );
 
   if (alreadyExists) {
@@ -310,41 +328,29 @@ app.post("/save-manga", (req, res) => {
 });
 
 app.get("/watchlist-data", (req, res) => {
-  const { isAuthenticated, userId } = getAuth(req);
+  const auth = getAuth(req);
 
-  if (!isAuthenticated) {
-    return res.json([]);
+  if (!auth.isAuthenticated || !auth.userId) {
+    return res.status(401).json([]);
   }
 
-  res.json(watchlists[userId] || []);
+  res.json(watchlists[auth.userId] || []);
 });
 
 app.delete("/remove-manga/:slug", (req, res) => {
-  const { isAuthenticated, userId } = getAuth(req);
+  const auth = getAuth(req);
 
-  if (!isAuthenticated) {
+  if (!auth.isAuthenticated || !auth.userId) {
     return res.status(401).json({ message: "Please login first" });
   }
 
   const slug = req.params.slug;
-  if (watchlists[userId]) {
-    watchlists[userId] = watchlists[userId].filter(m => m.slug !== slug);
+  if (watchlists[auth.userId]) {
+    watchlists[auth.userId] = watchlists[auth.userId].filter(m => m.slug !== slug);
   }
 
   res.json({ message: "Removed from your list" });
 });
-// ======================================
-// 7. PAGE & AUTH HELPER ROUTES
-// ======================================
-
-app.get("/", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "home.html"));
-});
-
-app.get("/error", (req, res) => {
-  res.send("Login Failed. Please try again.");
-});
-
 
 // ======================================
 // 8. START SERVER
