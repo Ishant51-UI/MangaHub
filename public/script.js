@@ -96,6 +96,9 @@ async function updateCardViews(mangaList) {
 }
 
 async function loadHomeCatalog(searchQuery = "") {
+    if (!searchQuery) {
+      initHero3DStage(mangaList);
+    }
   const grids = document.querySelectorAll(".manga-grid");
   const featuredSlides = document.querySelectorAll(".featured-slide");
   const dropdown = ensureSearchDropdown();
@@ -326,136 +329,79 @@ mm.add("(prefers-reduced-motion: no-preference)", () => {
     // Paste Sections 7–11 (Hero Parallax, Hero Scroll, Section & Card Stagger, Logo, Navbar) here
 
 // ======================================
-// 7. HERO MOUSE PARALLAX
+// // ======================================
+// 3D MOUSE-REACTIVE HERO STAGE
 // ======================================
 
-const hero = document.querySelector(".hero-section");
+function initHero3DStage(mangaList) {
+  const stage = document.getElementById("hero-3d-stage");
+  const plane = document.getElementById("hero-3d-plane");
+  if (!stage || !plane || !Array.isArray(mangaList) || mangaList.length === 0) return;
 
-if (hero) {
-    hero.addEventListener("mousemove", (e) => {
-        const rect = hero.getBoundingClientRect();
-        const x = (e.clientX - rect.left) / rect.width - 0.5;
-        const y = (e.clientY - rect.top) / rect.height - 0.5;
+  const layoutSlots = [
+    { top: "8%",  left: "6%",  z: 110,  rot: -8, scale: 1.05, blur: 0 },
+    { top: "12%", left: "26%", z: -140, rot: 6,  scale: 0.82, blur: 1.5 },
+    { top: "6%",  left: "68%", z: -120, rot: -5, scale: 0.85, blur: 1.5 },
+    { top: "10%", left: "84%", z: 130,  rot: 9,  scale: 1.08, blur: 0 },
+    { top: "58%", left: "4%",  z: 90,   rot: 7,  scale: 1.0,  blur: 0 },
+    { top: "64%", left: "24%", z: -160, rot: -6, scale: 0.78, blur: 2 },
+    { top: "62%", left: "70%", z: -150, rot: 5,  scale: 0.8,  blur: 2 },
+    { top: "55%", left: "86%", z: 120,  rot: -9, scale: 1.05, blur: 0 }
+  ];
 
-        // Move the background layers slightly opposite to mouse
-        gsap.to(".hero-bg", {
-            x: -x * 25,
-            y: -y * 25,
-            duration: 0.6,
-            ease: "power2.out",
-            overwrite: "auto"
-        });
+  plane.innerHTML = mangaList
+    .slice(0, layoutSlots.length)
+    .map((manga, idx) => {
+      const s = layoutSlots[idx];
+      return `
+        <div class="hero-float-card"
+             onclick="window.location.href='/manga.html?id=${manga.id}'"
+             style="top:${s.top}; left:${s.left}; filter:blur(${s.blur}px); z-index:${s.z > 0 ? 15 : 5};">
+          <img src="${manga.cover_image}" alt="${manga.title}">
+        </div>
+      `;
+    })
+    .join("");
 
-        // Move the foreground scene/content slightly with mouse
-        gsap.to(".hero-scene, .hero-content", {
-            x: x * 15,
-            duration: 0.6,
-            ease: "power2.out",
-            overwrite: "auto"
-        });
+  const cards = gsap.utils.toArray(".hero-float-card");
+
+  cards.forEach((card, idx) => {
+    const slot = layoutSlots[idx];
+    gsap.set(card, { z: slot.z, rotationZ: slot.rot, scale: slot.scale });
+
+    gsap.to(card, {
+      y: idx % 2 === 0 ? -14 : 14,
+      rotationZ: slot.rot + (idx % 2 === 0 ? 3 : -3),
+      duration: 2.6 + idx * 0.25,
+      repeat: -1,
+      yoyo: true,
+      ease: "sine.inOut"
     });
+  });
 
-    hero.addEventListener("mouseleave", () => {
-        gsap.to(".hero-bg, .hero-scene, .hero-content", {
-            x: 0,
-            y: 0,
-            duration: 0.8,
-            ease: "power2.out",
-            overwrite: "auto"
-        });
-    });
+  const rotateXTo = gsap.quickTo(plane, "rotationX", { duration: 0.6, ease: "power3.out" });
+  const rotateYTo = gsap.quickTo(plane, "rotationY", { duration: 0.6, ease: "power3.out" });
+  const moveXTo   = gsap.quickTo(plane, "x",         { duration: 0.6, ease: "power3.out" });
+  const moveYTo   = gsap.quickTo(plane, "y",         { duration: 0.6, ease: "power3.out" });
+
+  stage.addEventListener("mousemove", e => {
+    const rect = stage.getBoundingClientRect();
+    const normX = (e.clientX - rect.left) / rect.width - 0.5;
+    const normY = (e.clientY - rect.top) / rect.height - 0.5;
+
+    rotateYTo(normX * 22);
+    rotateXTo(-normY * 18);
+    moveXTo(-normX * 45);
+    moveYTo(-normY * 35);
+  });
+
+  stage.addEventListener("mouseleave", () => {
+    rotateXTo(0);
+    rotateYTo(0);
+    moveXTo(0);
+    moveYTo(0);
+  });
 }
-
-
-// ======================================
-// 8. CINEMATIC HERO SCROLL ANIMATION (Must run before below-the-fold ScrollTriggers)
-// ======================================
-
-const heroScenes = gsap.utils.toArray(".hero-scene");
-const heroBackgrounds = gsap.utils.toArray(".hero-bg");
-
-if (heroScenes.length === 3 && heroBackgrounds.length === 3) {
-
-    // Set initial states
-    gsap.set(heroScenes, {
-        opacity: 0,
-        y: 60,
-        visibility: "hidden"
-    });
-
-    gsap.set(heroBackgrounds, {
-        opacity: 0,
-        scale: 1.15
-    });
-
-    gsap.set(heroScenes[0], {
-        opacity: 1,
-        y: 0,
-        visibility: "visible"
-    });
-
-    gsap.set(heroBackgrounds[0], {
-        opacity: 1,
-        scale: 1
-    });
-
-    // Create scroll timeline
-    const heroTimeline = gsap.timeline({
-        scrollTrigger: {
-            trigger: ".hero-section",
-            start: "top top",
-            end: "+=4000",
-            pin: true,
-            scrub: 1,
-            anticipatePin: 1
-        }
-    });
-
-    // Animate each scene
-    for (let i = 0; i < 2; i++) {
-
-        heroTimeline.to(heroScenes[i], {
-            opacity: 0,
-            y: -60,
-            duration: 0.5
-        });
-
-        heroTimeline.set(heroScenes[i], {
-            visibility: "hidden"
-        });
-
-        heroTimeline.set(heroScenes[i + 1], {
-            visibility: "visible"
-        });
-
-        heroTimeline.fromTo(heroScenes[i + 1],
-            {
-                opacity: 0,
-                y: 60
-            },
-            {
-                opacity: 1,
-                y: 0,
-                duration: 0.5
-            }
-        );
-
-        // Change background
-        heroTimeline.to(heroBackgrounds[i], {
-            opacity: 0,
-            scale: 1.1,
-            duration: 0.8
-        }, "<");
-
-        heroTimeline.to(heroBackgrounds[i + 1], {
-            opacity: 1,
-            scale: 1,
-            duration: 0.8
-        }, "<");
-
-    }
-}
-
 
 // ======================================
 // 9. SECTION & MANGA CARD ANIMATIONS
