@@ -39,6 +39,43 @@ function toggleSidebar() {
 // MANGADEX DYNAMIC HOME, VIEWS & SEARCH LOADER
 // ======================================
 
+// ======================================
+// MANGADEX DYNAMIC HOME, LIVE SEARCH & VIEWS
+// ======================================
+
+let activeSearchController = null;
+
+function ensureSearchDropdown() {
+  const browseBar = document.querySelector(".browse-bar");
+  if (!browseBar) return null;
+
+  browseBar.style.position = "relative";
+  let dropdown = document.getElementById("search-results-dropdown");
+
+  if (!dropdown) {
+    dropdown = document.createElement("div");
+    dropdown.id = "search-results-dropdown";
+    Object.assign(dropdown.style, {
+      position: "absolute",
+      top: "100%",
+      left: "50%",
+      transform: "translateX(-50%)",
+      width: "min(600px, 92vw)",
+      maxHeight: "420px",
+      overflowY: "auto",
+      background: "#181818",
+      border: "1px solid #333",
+      borderRadius: "10px",
+      boxShadow: "0 12px 32px rgba(0,0,0,0.85)",
+      zIndex: "1500",
+      display: "none",
+      marginTop: "6px"
+    });
+    browseBar.appendChild(dropdown);
+  }
+  return dropdown;
+}
+
 async function updateCardViews(mangaList) {
   for (const manga of mangaList) {
     try {
@@ -53,30 +90,65 @@ async function updateCardViews(mangaList) {
       }
 
       const viewEl = document.getElementById(`${manga.id}-views`);
-      if (viewEl) {
-        viewEl.textContent = `${formattedViews} views`;
-      }
-    } catch (err) {
-      // Ignore individual view fetch errors
-    }
+      if (viewEl) viewEl.textContent = `${formattedViews} views`;
+    } catch (_) {}
   }
 }
 
 async function loadHomeCatalog(searchQuery = "") {
   const grids = document.querySelectorAll(".manga-grid");
   const featuredSlides = document.querySelectorAll(".featured-slide");
+  const dropdown = ensureSearchDropdown();
+
+  if (activeSearchController) {
+    activeSearchController.abort();
+  }
+  activeSearchController = new AbortController();
+
+  if (searchQuery && dropdown) {
+    dropdown.style.display = "block";
+    dropdown.innerHTML = `<div style="padding:14px; color:#aaa; text-align:center;">Searching "${searchQuery}"...</div>`;
+  } else if (dropdown) {
+    dropdown.style.display = "none";
+  }
 
   try {
     const endpoint = searchQuery
-      ? `/api/manga?q=${encodeURIComponent(searchQuery)}&limit=18`
+      ? `/api/manga?q=${encodeURIComponent(searchQuery)}&limit=12`
       : `/api/manga?limit=21`;
 
-    const res = await fetch(endpoint);
+    const res = await fetch(endpoint, { signal: activeSearchController.signal });
     const mangaList = await res.json();
 
-    if (!Array.isArray(mangaList) || mangaList.length === 0) return;
+    if (!Array.isArray(mangaList)) return;
 
-    // 1. Update Featured Slider (only on initial load, not while searching)
+    // Render live search dropdown when typing
+    if (searchQuery && dropdown) {
+      if (mangaList.length === 0) {
+        dropdown.innerHTML = `<div style="padding:14px; color:#999; text-align:center;">No manga found for "${searchQuery}"</div>`;
+      } else {
+        dropdown.innerHTML = mangaList
+          .map(
+            manga => `
+              <div onclick="window.location.href='/manga.html?id=${manga.id}'"
+                   style="display:flex; align-items:center; gap:12px; padding:10px 14px; border-bottom:1px solid #262626; cursor:pointer; transition:background 0.15s;"
+                   onmouseover="this.style.background='#252525'"
+                   onmouseout="this.style.background='transparent'">
+                <img src="${manga.cover_image}" alt="${manga.title}" style="width:42px; height:58px; object-fit:cover; border-radius:4px; flex-shrink:0;">
+                <div style="overflow:hidden; text-align:left;">
+                  <div style="color:#fff; font-weight:600; font-size:0.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${manga.title}</div>
+                  <div style="color:#999; font-size:0.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${manga.description.slice(0, 80)}...</div>
+                </div>
+              </div>
+            `
+          )
+          .join("");
+      }
+    }
+
+    if (mangaList.length === 0) return;
+
+    // Update Featured Slider on initial load
     if (!searchQuery && featuredSlides.length > 0) {
       featuredSlides.forEach((slide, idx) => {
         const manga = mangaList[idx];
@@ -94,7 +166,7 @@ async function loadHomeCatalog(searchQuery = "") {
       });
     }
 
-    // 2. Populate Popular Manga (grid 0) & Top 10 Manga (grid 1)
+    // Update Popular & Top 10 grids
     const catalogPool = searchQuery ? mangaList : mangaList.slice(3);
 
     grids.forEach((grid, gridIdx) => {
@@ -117,17 +189,36 @@ async function loadHomeCatalog(searchQuery = "") {
         .join("");
     });
 
-    // Populate view counts & refresh ScrollTrigger offsets for new card heights
     updateCardViews(catalogPool);
     if (window.ScrollTrigger) ScrollTrigger.refresh();
   } catch (err) {
-    console.error("Failed to load MangaDex catalog:", err);
+    if (err.name !== "AbortError") {
+      console.error("Failed to load MangaDex catalog:", err);
+    }
   }
 }
 
+const searchInput = document.getElementById("search-input");
+if (searchInput) {
+  let debounceTimer;
+  searchInput.addEventListener("input", e => {
+    clearTimeout(debounceTimer);
+    const val = e.target.value.trim();
+    debounceTimer = setTimeout(() => {
+      loadHomeCatalog(val);
+    }, 300);
+  });
 
+  // Hide dropdown when clicking outside
+  document.addEventListener("click", e => {
+    const dropdown = document.getElementById("search-results-dropdown");
+    if (dropdown && !e.target.closest(".browse-bar")) {
+      dropdown.style.display = "none";
+    }
+  });
+}
 
-// Trigger initial load immediately!
+// Initial catalog load
 loadHomeCatalog();
 
 // ======================================
@@ -181,9 +272,6 @@ window.addEventListener("load", async () => {
         console.error("Clerk failed:", error);
     }
 });
-// ======================================
-// 5. MANGA CAROUSEL
-// ======================================
 
 // ======================================
 // 5. MANGA CAROUSEL

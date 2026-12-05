@@ -122,6 +122,8 @@ app.get("/api/manga", async (req, res) => {
 
     if (search) {
       url.searchParams.set("title", search);
+      url.searchParams.set("order[relevance]", "desc");
+      url.searchParams.set("order[followedCount]", "desc");
     } else {
       url.searchParams.set("order[followedCount]", "desc");
     }
@@ -153,7 +155,7 @@ app.get("/api/manga", async (req, res) => {
   }
 });
 
-// Get single manga details + English chapters (matches manga-detail.js)
+
 // Get single manga details + English chapters (matches manga-detail.js)
 app.get("/api/manga/:id", async (req, res) => {
   const mangaId = req.params.id;
