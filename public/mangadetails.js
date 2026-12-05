@@ -100,7 +100,7 @@ document.getElementById("read-btn").addEventListener("click", () => {
 });
 
 document.getElementById("save-btn").addEventListener("click", async () => {
-  if (!window.Clerk || !Clerk.isSignedIn) {
+  if (!window.Clerk || !Clerk.isSignedIn || !Clerk.session) {
     showToast("Please login first to save manga");
     if (window.Clerk) Clerk.openSignIn();
     return;
@@ -113,16 +113,19 @@ document.getElementById("save-btn").addEventListener("click", async () => {
   };
 
   try {
+    const token = await Clerk.session.getToken();
+
     const res = await fetch("/save-manga", {
       method: "POST",
       headers: {
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${token}`
       },
       body: JSON.stringify(manga)
     });
 
     const data = await res.json();
-    showToast(data.message);
+    showToast(data.message || "Saved!");
   } catch (err) {
     console.error(err);
     showToast("Something went wrong");
