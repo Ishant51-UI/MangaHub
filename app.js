@@ -286,9 +286,6 @@ app.get("/api/manga/:id/chapter/:chapterNumber", async (req, res) => {
 });
 
 
-// ======================================
-// 6. WATCHLIST ROUTES (PROTECTED)
-// ======================================
 
 // ======================================
 // 6. WATCHLIST ROUTES (PROTECTED)
@@ -352,6 +349,16 @@ app.delete("/remove-manga/:slug", (req, res) => {
   res.json({ message: "Removed from your list" });
 });
 
+// ======================================
+// 7. PAGE & AUTH HELPER ROUTES
+// ======================================
+app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "home.html"));
+});
+
+app.get("/error", (req, res) => {
+  res.send("Login Failed. Please try again.");
+});
 // ======================================
 // 8. START SERVER
 // ======================================
