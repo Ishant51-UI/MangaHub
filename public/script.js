@@ -46,7 +46,8 @@ function initHero3DStage(mangaList) {
   const plane = document.getElementById("hero-3d-plane");
   if (!stage || !plane || !Array.isArray(mangaList) || mangaList.length === 0) return;
 
-  const tunnelCount = Math.min(mangaList.length, 16);
+  const isMobile = window.innerWidth <= 768;
+  const tunnelCount = Math.min(mangaList.length, isMobile ? 12 : 16);
   const items = mangaList.slice(0, tunnelCount);
 
   const zNear = 520;
@@ -65,12 +66,16 @@ function initHero3DStage(mangaList) {
 
   const cards = Array.from(plane.querySelectorAll(".hero-float-card"));
 
-  // Arrange cards on left & right walls in front AND behind so turning 180°/360° stays surrounded by covers
+  // Narrower X/Y spread on mobile so both left & right walls stay visible in portrait view
+  const baseSpreadX = isMobile ? 145 : 360;
+  const stepSpreadX = isMobile ? 32 : 75;
+  const stepSpreadY = isMobile ? 95 : 145;
+
   const cardStates = cards.map((el, idx) => {
     const side = idx % 2 === 0 ? -1 : 1;
     const tier = Math.floor(idx / 2) % 3;
-    const x = side * (360 + tier * 75);
-    const y = (tier - 1) * 145 + side * 25;
+    const x = side * (baseSpreadX + tier * stepSpreadX);
+    const y = (tier - 1) * stepSpreadY + side * 20;
     const rotY = -side * 28;
     const rotZ = side * (tier === 1 ? -4 : 5);
     const initialZ = zFar + (idx / tunnelCount) * zSpan;
@@ -90,10 +95,22 @@ function initHero3DStage(mangaList) {
   let startRotX = 0;
   let startRotY = 0;
 
+  // Snap camera orientation back to center when Reset View is tapped
+  const resetBtn = document.getElementById("hero-reset-btn");
+  if (resetBtn && !resetBtn.dataset.bound) {
+    resetBtn.dataset.bound = "true";
+    resetBtn.addEventListener("click", e => {
+      e.stopPropagation();
+      targetRotX = 0;
+      targetRotY = 0;
+    });
+  }
+
   if (!stage.dataset.bound) {
     stage.dataset.bound = "true";
 
     stage.addEventListener("pointerdown", e => {
+      if (e.target.closest("#hero-reset-btn")) return;
       isDragging = true;
       dragMoved = false;
       startX = e.clientX;
@@ -112,9 +129,10 @@ function initHero3DStage(mangaList) {
         dragMoved = true;
       }
 
-      // Unclamped free 360°+ rotation in any direction while dragging
-      targetRotY = startRotY + dx * 0.32;
-      targetRotX = startRotX - dy * 0.28;
+      // Slightly higher sensitivity on touch screens for effortless 360° spins
+      const sensitivity = window.innerWidth <= 768 ? 0.45 : 0.32;
+      targetRotY = startRotY + dx * sensitivity;
+      targetRotX = startRotX - dy * sensitivity;
     });
 
     window.addEventListener("pointerup", () => {
@@ -171,7 +189,6 @@ function initHero3DStage(mangaList) {
     });
   }
 }
-
 
 // ======================================
 // 4. MANGADEX DYNAMIC HOME, LIVE SEARCH & VIEWS

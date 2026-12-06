@@ -17,6 +17,7 @@
   color: #ffffff;
   cursor: grab;
   user-select: none;
+  touch-action: none;
 }
 
 .hero-section.is-dragging {
@@ -32,6 +33,30 @@
   transform-style: preserve-3d;
   z-index: 1;
 }
+.hero-reset-btn {
+  pointer-events: auto;
+  margin-top: 10px;
+  background: rgba(230, 57, 70, 0.16);
+  border: 1px solid rgba(230, 57, 70, 0.55);
+  color: #ff8a93;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.hero-reset-btn:hover,
+.hero-reset-btn:active {
+  background: #e63946;
+  color: #ffffff;
+  transform: scale(1.04);
+}
+
+
 
 .hero-float-card {
   position: absolute;
@@ -142,11 +167,20 @@
 }
 
 @media (max-width: 768px) {
+     .hero-section {
+    height: 78vh;
+    min-height: 480px;
+    perspective: 620px; /* Stronger depth for narrow portrait screens */
+  }
+    
   .hero-float-card {
     width: 130px;
     height: 185px;
     margin-left: -65px;
     margin-top: -92.5px;
+  }
+    .hero-scene h1 {
+    font-size: clamp(2.1rem, 9vw, 3rem);
   }
 }
 .hero-float-card {
