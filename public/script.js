@@ -41,6 +41,10 @@ function toggleSidebar() {
 // 3. 3D Z-TUNNEL & FREE 360° HOLD-TO-ORBIT HERO STAGE
 // ======================================
 
+// ======================================
+// 3. 3D Z-TUNNEL & FREE 360° HOLD-TO-ORBIT HERO STAGE
+// ======================================
+
 function initHero3DStage(mangaList) {
   const stage = document.getElementById("hero-3d-stage");
   const plane = document.getElementById("hero-3d-plane");
@@ -90,12 +94,13 @@ function initHero3DStage(mangaList) {
   let diveVelocity = 2.4;
   let isDragging = false;
   let dragMoved = false;
+  let gestureLock = null; // null | "orbit" | "scroll"
   let startX = 0;
   let startY = 0;
   let startRotX = 0;
   let startRotY = 0;
 
-  // Snap camera orientation back to center when Reset View is tapped
+  // Snap camera orientation back to center when Reset View is clicked/tapped
   const resetBtn = document.getElementById("hero-reset-btn");
   if (resetBtn && !resetBtn.dataset.bound) {
     resetBtn.dataset.bound = "true";
@@ -113,11 +118,12 @@ function initHero3DStage(mangaList) {
       if (e.target.closest("#hero-reset-btn")) return;
       isDragging = true;
       dragMoved = false;
+      gestureLock = e.pointerType === "mouse" ? "orbit" : null;
       startX = e.clientX;
       startY = e.clientY;
       startRotX = targetRotX;
       startRotY = targetRotY;
-      stage.classList.add("is-dragging");
+      if (gestureLock === "orbit") stage.classList.add("is-dragging");
     });
 
     window.addEventListener("pointermove", e => {
@@ -125,19 +131,44 @@ function initHero3DStage(mangaList) {
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
 
+      // On touch devices, decide intent after 8px: vertical swipe = page scroll, horizontal = 3D spin
+      if (!gestureLock) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dy) > Math.abs(dx)) {
+          gestureLock = "scroll";
+          isDragging = false;
+          return;
+        }
+        gestureLock = "orbit";
+        stage.classList.add("is-dragging");
+      }
+
       if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
         dragMoved = true;
       }
 
-      // Slightly higher sensitivity on touch screens for effortless 360° spins
-      const sensitivity = window.innerWidth <= 768 ? 0.45 : 0.32;
+      const isTouch = e.pointerType !== "mouse";
+      const sensitivity = isTouch ? 0.5 : 0.32;
       targetRotY = startRotY + dx * sensitivity;
-      targetRotX = startRotX - dy * sensitivity;
+
+      // On desktop allow full X+Y 3D orbit; on touch apply subtle vertical tilt while spinning 360° horizontally
+      if (!isTouch) {
+        targetRotX = startRotX - dy * sensitivity;
+      } else {
+        targetRotX = Math.max(-22, Math.min(22, startRotX - dy * 0.15));
+      }
     });
 
     window.addEventListener("pointerup", () => {
       if (!isDragging) return;
       isDragging = false;
+      gestureLock = null;
+      stage.classList.remove("is-dragging");
+    });
+
+    window.addEventListener("pointercancel", () => {
+      isDragging = false;
+      gestureLock = null;
       stage.classList.remove("is-dragging");
     });
 
@@ -189,7 +220,6 @@ function initHero3DStage(mangaList) {
     });
   }
 }
-
 // ======================================
 // 4. MANGADEX DYNAMIC HOME, LIVE SEARCH & VIEWS
 // ======================================

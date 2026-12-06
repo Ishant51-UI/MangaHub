@@ -17,7 +17,7 @@
   color: #ffffff;
   cursor: grab;
   user-select: none;
-  touch-action: none;
+  touch-action:pan-y;
 }
 
 .hero-section.is-dragging {
@@ -168,7 +168,7 @@
 
 @media (max-width: 768px) {
      .hero-section {
-    height: 78vh;
+  height: 64vh;
     min-height: 480px;
     perspective: 620px; /* Stronger depth for narrow portrait screens */
   }
