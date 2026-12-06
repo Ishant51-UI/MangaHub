@@ -35,12 +35,10 @@ function toggleSidebar() {
 }
 
 
-// ======================================
-// 3. 3D MOUSE-REACTIVE HERO STAGE
-// ======================================
+
 
 // ======================================
-// 3. 3D Z-TUNNEL & HOLD-TO-ORBIT HERO STAGE
+// 3. 3D Z-TUNNEL & FREE 360° HOLD-TO-ORBIT HERO STAGE
 // ======================================
 
 function initHero3DStage(mangaList) {
@@ -48,12 +46,11 @@ function initHero3DStage(mangaList) {
   const plane = document.getElementById("hero-3d-plane");
   if (!stage || !plane || !Array.isArray(mangaList) || mangaList.length === 0) return;
 
-  // Build 14 tunnel cards alternating left & right sides at staggered Z-depths
-  const tunnelCount = Math.min(mangaList.length, 14);
+  const tunnelCount = Math.min(mangaList.length, 16);
   const items = mangaList.slice(0, tunnelCount);
 
-  const zNear = 320;    // Cards pass right beside camera before looping back
-  const zFar = -1650;   // Deep tunnel horizon
+  const zNear = 520;
+  const zFar = -1450;
   const zSpan = zNear - zFar;
 
   plane.innerHTML = items
@@ -68,25 +65,24 @@ function initHero3DStage(mangaList) {
 
   const cards = Array.from(plane.querySelectorAll(".hero-float-card"));
 
-  // Precompute 3D corridor coordinates (left/right walls angled inward like a canyon)
+  // Arrange cards on left & right walls in front AND behind so turning 180°/360° stays surrounded by covers
   const cardStates = cards.map((el, idx) => {
-    const side = idx % 2 === 0 ? -1 : 1; // -1 = Left wall, +1 = Right wall
+    const side = idx % 2 === 0 ? -1 : 1;
     const tier = Math.floor(idx / 2) % 3;
     const x = side * (360 + tier * 75);
-    const y = (tier - 1) * 145 + (side * 25);
-    const rotY = -side * 28; // Angled toward the center corridor so covers face the user
+    const y = (tier - 1) * 145 + side * 25;
+    const rotY = -side * 28;
     const rotZ = side * (tier === 1 ? -4 : 5);
     const initialZ = zFar + (idx / tunnelCount) * zSpan;
 
     return { el, x, y, rotY, rotZ, z: initialZ };
   });
 
-  // Camera orbit & dive state
   let targetRotX = 0;
   let targetRotY = 0;
   let currentRotX = 0;
   let currentRotY = 0;
-  let diveVelocity = 2.4; // Constant forward "diving into" speed
+  let diveVelocity = 2.4;
   let isDragging = false;
   let dragMoved = false;
   let startX = 0;
@@ -97,7 +93,6 @@ function initHero3DStage(mangaList) {
   if (!stage.dataset.bound) {
     stage.dataset.bound = "true";
 
-    // Pointer / Mouse Hold & Drag to turn the entire 3D field
     stage.addEventListener("pointerdown", e => {
       isDragging = true;
       dragMoved = false;
@@ -117,9 +112,9 @@ function initHero3DStage(mangaList) {
         dragMoved = true;
       }
 
-      // Rotate entire 3D tunnel smoothly up to ±65 deg horizontally and ±40 deg vertically
-      targetRotY = Math.max(-65, Math.min(65, startRotY + dx * 0.22));
-      targetRotX = Math.max(-40, Math.min(40, startRotX - dy * 0.18));
+      // Unclamped free 360°+ rotation in any direction while dragging
+      targetRotY = startRotY + dx * 0.32;
+      targetRotX = startRotX - dy * 0.28;
     });
 
     window.addEventListener("pointerup", () => {
@@ -128,11 +123,9 @@ function initHero3DStage(mangaList) {
       stage.classList.remove("is-dragging");
     });
 
-    // Mouse wheel inside hero boosts diving speed forward/backward through the tunnel
     stage.addEventListener(
       "wheel",
       e => {
-        // Only hijack wheel if user hasn't scrolled past hero, or let page scroll if at edge
         if (Math.abs(e.deltaY) > 0) {
           diveVelocity += e.deltaY * 0.035;
           diveVelocity = Math.max(-18, Math.min(24, diveVelocity));
@@ -141,7 +134,6 @@ function initHero3DStage(mangaList) {
       { passive: true }
     );
 
-    // Click cover to open manga details (only if user didn't drag-rotate)
     plane.addEventListener("click", e => {
       if (dragMoved) return;
       const card = e.target.closest(".hero-float-card");
@@ -150,13 +142,9 @@ function initHero3DStage(mangaList) {
       }
     });
 
-    // 60fps GSAP ticker loop driving the Z-tunnel dive + smooth 3D orbit interpolation
     gsap.ticker.add(() => {
-      // Smoothly ease camera rotation toward target
       currentRotX += (targetRotX - currentRotX) * 0.09;
       currentRotY += (targetRotY - currentRotY) * 0.09;
-
-      // Gently decay wheel boost back to steady forward dive (2.4)
       diveVelocity += (2.4 - diveVelocity) * 0.04;
 
       plane.style.transform = `translate3d(0, 0, 0) rotateX(${currentRotX.toFixed(2)}deg) rotateY(${currentRotY.toFixed(2)}deg)`;
@@ -164,19 +152,17 @@ function initHero3DStage(mangaList) {
       for (const item of cardStates) {
         item.z += diveVelocity;
 
-        // Seamless infinite tunnel wrap-around
         if (item.z > zNear) {
           item.z -= zSpan;
         } else if (item.z < zFar) {
           item.z += zSpan;
         }
 
-        // Depth-based fade (smooth fade-in at far horizon, fade-out right as it passes camera)
         let opacity = 1;
-        if (item.z < zFar + 350) {
-          opacity = Math.max(0, (item.z - zFar) / 350);
-        } else if (item.z > zNear - 160) {
-          opacity = Math.max(0, (zNear - item.z) / 160);
+        if (item.z < zFar + 300) {
+          opacity = Math.max(0, (item.z - zFar) / 300);
+        } else if (item.z > zNear - 180) {
+          opacity = Math.max(0, (zNear - item.z) / 180);
         }
 
         item.el.style.opacity = opacity.toFixed(2);
