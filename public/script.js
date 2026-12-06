@@ -39,78 +39,149 @@ function toggleSidebar() {
 // 3. 3D MOUSE-REACTIVE HERO STAGE
 // ======================================
 
+// ======================================
+// 3. 3D Z-TUNNEL & HOLD-TO-ORBIT HERO STAGE
+// ======================================
+
 function initHero3DStage(mangaList) {
   const stage = document.getElementById("hero-3d-stage");
   const plane = document.getElementById("hero-3d-plane");
   if (!stage || !plane || !Array.isArray(mangaList) || mangaList.length === 0) return;
 
-  const layoutSlots = [
-    { top: "8%",  left: "6%",  z: 110,  rot: -8, scale: 1.05, blur: 0 },
-    { top: "12%", left: "26%", z: -140, rot: 6,  scale: 0.82, blur: 1.5 },
-    { top: "6%",  left: "68%", z: -120, rot: -5, scale: 0.85, blur: 1.5 },
-    { top: "10%", left: "84%", z: 130,  rot: 9,  scale: 1.08, blur: 0 },
-    { top: "58%", left: "4%",  z: 90,   rot: 7,  scale: 1.0,  blur: 0 },
-    { top: "64%", left: "24%", z: -160, rot: -6, scale: 0.78, blur: 2 },
-    { top: "62%", left: "70%", z: -150, rot: 5,  scale: 0.8,  blur: 2 },
-    { top: "55%", left: "86%", z: 120,  rot: -9, scale: 1.05, blur: 0 }
-  ];
+  // Build 14 tunnel cards alternating left & right sides at staggered Z-depths
+  const tunnelCount = Math.min(mangaList.length, 14);
+  const items = mangaList.slice(0, tunnelCount);
 
-  plane.innerHTML = mangaList
-    .slice(0, layoutSlots.length)
-    .map((manga, idx) => {
-      const s = layoutSlots[idx];
-      return `
-        <div class="hero-float-card"
-             onclick="window.location.href='/manga.html?id=${manga.id}'"
-             style="top:${s.top}; left:${s.left}; filter:blur(${s.blur}px); z-index:${s.z > 0 ? 15 : 5};">
-          <img src="${manga.cover_image}" alt="${manga.title}">
+  const zNear = 320;    // Cards pass right beside camera before looping back
+  const zFar = -1650;   // Deep tunnel horizon
+  const zSpan = zNear - zFar;
+
+  plane.innerHTML = items
+    .map(
+      (manga, idx) => `
+        <div class="hero-float-card" data-id="${manga.id}" data-idx="${idx}">
+          <img src="${manga.cover_image}" alt="${manga.title}" draggable="false">
         </div>
-      `;
-    })
+      `
+    )
     .join("");
 
-  if (typeof gsap === "undefined") return;
+  const cards = Array.from(plane.querySelectorAll(".hero-float-card"));
 
-  const cards = gsap.utils.toArray(".hero-float-card");
+  // Precompute 3D corridor coordinates (left/right walls angled inward like a canyon)
+  const cardStates = cards.map((el, idx) => {
+    const side = idx % 2 === 0 ? -1 : 1; // -1 = Left wall, +1 = Right wall
+    const tier = Math.floor(idx / 2) % 3;
+    const x = side * (360 + tier * 75);
+    const y = (tier - 1) * 145 + (side * 25);
+    const rotY = -side * 28; // Angled toward the center corridor so covers face the user
+    const rotZ = side * (tier === 1 ? -4 : 5);
+    const initialZ = zFar + (idx / tunnelCount) * zSpan;
 
-  cards.forEach((card, idx) => {
-    const slot = layoutSlots[idx];
-    gsap.set(card, { z: slot.z, rotationZ: slot.rot, scale: slot.scale });
-
-    gsap.to(card, {
-      y: idx % 2 === 0 ? -14 : 14,
-      rotationZ: slot.rot + (idx % 2 === 0 ? 3 : -3),
-      duration: 2.6 + idx * 0.25,
-      repeat: -1,
-      yoyo: true,
-      ease: "sine.inOut"
-    });
+    return { el, x, y, rotY, rotZ, z: initialZ };
   });
+
+  // Camera orbit & dive state
+  let targetRotX = 0;
+  let targetRotY = 0;
+  let currentRotX = 0;
+  let currentRotY = 0;
+  let diveVelocity = 2.4; // Constant forward "diving into" speed
+  let isDragging = false;
+  let dragMoved = false;
+  let startX = 0;
+  let startY = 0;
+  let startRotX = 0;
+  let startRotY = 0;
 
   if (!stage.dataset.bound) {
     stage.dataset.bound = "true";
 
-    const rotateXTo = gsap.quickTo(plane, "rotationX", { duration: 0.6, ease: "power3.out" });
-    const rotateYTo = gsap.quickTo(plane, "rotationY", { duration: 0.6, ease: "power3.out" });
-    const moveXTo   = gsap.quickTo(plane, "x",         { duration: 0.6, ease: "power3.out" });
-    const moveYTo   = gsap.quickTo(plane, "y",         { duration: 0.6, ease: "power3.out" });
-
-    stage.addEventListener("mousemove", e => {
-      const rect = stage.getBoundingClientRect();
-      const normX = (e.clientX - rect.left) / rect.width - 0.5;
-      const normY = (e.clientY - rect.top) / rect.height - 0.5;
-
-      rotateYTo(normX * 22);
-      rotateXTo(-normY * 18);
-      moveXTo(-normX * 45);
-      moveYTo(-normY * 35);
+    // Pointer / Mouse Hold & Drag to turn the entire 3D field
+    stage.addEventListener("pointerdown", e => {
+      isDragging = true;
+      dragMoved = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      startRotX = targetRotX;
+      startRotY = targetRotY;
+      stage.classList.add("is-dragging");
     });
 
-    stage.addEventListener("mouseleave", () => {
-      rotateXTo(0);
-      rotateYTo(0);
-      moveXTo(0);
-      moveYTo(0);
+    window.addEventListener("pointermove", e => {
+      if (!isDragging) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+
+      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
+        dragMoved = true;
+      }
+
+      // Rotate entire 3D tunnel smoothly up to ±65 deg horizontally and ±40 deg vertically
+      targetRotY = Math.max(-65, Math.min(65, startRotY + dx * 0.22));
+      targetRotX = Math.max(-40, Math.min(40, startRotX - dy * 0.18));
+    });
+
+    window.addEventListener("pointerup", () => {
+      if (!isDragging) return;
+      isDragging = false;
+      stage.classList.remove("is-dragging");
+    });
+
+    // Mouse wheel inside hero boosts diving speed forward/backward through the tunnel
+    stage.addEventListener(
+      "wheel",
+      e => {
+        // Only hijack wheel if user hasn't scrolled past hero, or let page scroll if at edge
+        if (Math.abs(e.deltaY) > 0) {
+          diveVelocity += e.deltaY * 0.035;
+          diveVelocity = Math.max(-18, Math.min(24, diveVelocity));
+        }
+      },
+      { passive: true }
+    );
+
+    // Click cover to open manga details (only if user didn't drag-rotate)
+    plane.addEventListener("click", e => {
+      if (dragMoved) return;
+      const card = e.target.closest(".hero-float-card");
+      if (card && card.dataset.id) {
+        window.location.href = `/manga.html?id=${card.dataset.id}`;
+      }
+    });
+
+    // 60fps GSAP ticker loop driving the Z-tunnel dive + smooth 3D orbit interpolation
+    gsap.ticker.add(() => {
+      // Smoothly ease camera rotation toward target
+      currentRotX += (targetRotX - currentRotX) * 0.09;
+      currentRotY += (targetRotY - currentRotY) * 0.09;
+
+      // Gently decay wheel boost back to steady forward dive (2.4)
+      diveVelocity += (2.4 - diveVelocity) * 0.04;
+
+      plane.style.transform = `translate3d(0, 0, 0) rotateX(${currentRotX.toFixed(2)}deg) rotateY(${currentRotY.toFixed(2)}deg)`;
+
+      for (const item of cardStates) {
+        item.z += diveVelocity;
+
+        // Seamless infinite tunnel wrap-around
+        if (item.z > zNear) {
+          item.z -= zSpan;
+        } else if (item.z < zFar) {
+          item.z += zSpan;
+        }
+
+        // Depth-based fade (smooth fade-in at far horizon, fade-out right as it passes camera)
+        let opacity = 1;
+        if (item.z < zFar + 350) {
+          opacity = Math.max(0, (item.z - zFar) / 350);
+        } else if (item.z > zNear - 160) {
+          opacity = Math.max(0, (zNear - item.z) / 160);
+        }
+
+        item.el.style.opacity = opacity.toFixed(2);
+        item.el.style.transform = `translate3d(${item.x}px, ${item.y}px, ${item.z.toFixed(1)}px) rotateY(${item.rotY}deg) rotateZ(${item.rotZ}deg)`;
+      }
     });
   }
 }

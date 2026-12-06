@@ -1,29 +1,154 @@
 /* ======================================
-   3D MOUSE-REACTIVE HERO STAGE
+   3D Z-TUNNEL & DRAG-ORBIT HERO STAGE
    ====================================== */
 
 .hero-section {
   position: relative;
   width: 100%;
-  height: 88vh;
-  min-height: 540px;
+  height: 90vh;
+  min-height: 560px;
   padding: 0;
   overflow: hidden;
-  background: radial-gradient(circle at center, #1d1013 0%, #090909 78%);
-  perspective: 1100px;
+  background: radial-gradient(circle at center, #231015 0%, #070707 80%);
+  perspective: 850px; /* Strong perspective so Z-depth feels like a real 3D tunnel */
   display: flex;
   align-items: center;
   justify-content: center;
   color: #ffffff;
+  cursor: grab;
+  user-select: none;
+}
+
+.hero-section.is-dragging {
+  cursor: grabbing;
 }
 
 .hero-3d-plane {
   position: absolute;
-  inset: -60px;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
   transform-style: preserve-3d;
   z-index: 1;
 }
 
+.hero-float-card {
+  position: absolute;
+  width: 185px;
+  height: 265px;
+  margin-left: -92.5px; /* Center origin at (0,0,0) of 3D world */
+  margin-top: -132.5px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.88);
+  cursor: pointer;
+  transform-style: preserve-3d;
+  backface-visibility: visible;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+  will-change: transform, opacity;
+}
+
+.hero-float-card:hover {
+  border-color: #e63946;
+  box-shadow: 0 0 32px rgba(230, 57, 70, 0.65);
+}
+
+.hero-float-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none; /* Prevents browser native image ghost-dragging */
+}
+
+.hero-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: radial-gradient(circle at center, rgba(8, 8, 8, 0.28) 0%, rgba(8, 8, 8, 0.85) 88%);
+  pointer-events: none;
+}
+
+.hero-scenes {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  max-width: 820px;
+  padding: 0 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.hero-scene {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  opacity: 1;
+  visibility: visible;
+}
+
+.hero-tag {
+  color: #e63946;
+  font-weight: 700;
+  letter-spacing: 3px;
+  margin-bottom: 16px;
+}
+
+.hero-scene h1 {
+  max-width: 720px;
+  font-size: clamp(2.8rem, 6vw, 5.2rem);
+  line-height: 1.08;
+  font-weight: 900;
+  margin: 0 0 18px;
+  pointer-events: auto;
+}
+
+.hero-scene h1 span {
+  color: #e63946;
+  text-shadow: 0 0 16px rgba(230, 57, 70, 0.6), 0 0 34px rgba(230, 57, 70, 0.35);
+  transition: text-shadow 0.3s ease;
+}
+
+.hero-scene h1 span:hover {
+  text-shadow: 0 0 22px rgba(230, 57, 70, 1), 0 0 48px rgba(230, 57, 70, 0.75);
+}
+
+.hero-description {
+  max-width: 550px;
+  color: #cccccc;
+  font-size: 1.1rem;
+  line-height: 1.7;
+  margin: 0;
+}
+
+.hero-drag-hint {
+  margin-top: 18px;
+  font-size: 0.78rem;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(15, 15, 15, 0.55);
+}
+
+@media (max-width: 768px) {
+  .hero-float-card {
+    width: 130px;
+    height: 185px;
+    margin-left: -65px;
+    margin-top: -92.5px;
+  }
+}
 .hero-float-card {
   position: absolute;
   width: 155px;
