@@ -385,27 +385,72 @@ app.get("/api/manga/:id/chapter/:chapterNumber", async (req, res) => {
 
 const colorCache = new Map();
 const COLOR_CACHE_TTL = 15 * 60 * 1000;
+let workingSpaceId = null;
 let cachedGradioClient = null;
 let cachedEndpointInfo = null;
 
-async function getGradioClient() {
-  const spaceId = process.env.HF_COLORIZER_SPACE || "sharky172/manga-light-colorizer";
-  if (!cachedGradioClient) {
-    const { Client } = await import("@gradio/client");
-    cachedGradioClient = await Client.connect(spaceId, {
-      token: process.env.HF_TOKEN || undefined
+const CANDIDATE_SPACES = [
+  process.env.HF_COLORIZER_SPACE,
+  "masterofaudio2077/Sana-Manga-Coloring",
+  "kaushikpaul/Manga-Colorizer",
+  "sharky172/manga-light-colorizer"
+].filter(Boolean);
+
+async function connectToSpace(spaceId) {
+  if (cachedGradioClient && workingSpaceId === spaceId) {
+    return { client: cachedGradioClient, apiInfo: cachedEndpointInfo };
+  }
+  const { Client } = await import("@gradio/client");
+  const client = await Client.connect(spaceId, {
+    token: process.env.HF_TOKEN || undefined
+  });
+  const apiInfo = await client.view_api();
+  console.log(
+    "Connected to Gradio Space:",
+    spaceId,
+    JSON.stringify(apiInfo?.named_endpoints || apiInfo?.unnamed_endpoints || {})
+  );
+  workingSpaceId = spaceId;
+  cachedGradioClient = client;
+  cachedEndpointInfo = apiInfo;
+  return { client, apiInfo };
+}
+
+async function runColorizerOnSpace(spaceId, imageBlob, handle_file) {
+  const { client, apiInfo } = await connectToSpace(spaceId);
+  const namedEndpoints = apiInfo?.named_endpoints || {};
+  const namedKeys = Object.keys(namedEndpoints);
+
+  if (namedKeys.length > 0) {
+    const endpointName = namedKeys[0];
+    const params = namedEndpoints[endpointName]?.parameters || [];
+    const namedPayload = {};
+    let hasNames = false;
+
+    params.forEach((param, idx) => {
+      const key = param.parameter_name || param.label;
+      if (key) {
+        hasNames = true;
+        namedPayload[key] =
+          idx === 0
+            ? handle_file(imageBlob)
+            : (param.parameter_default ?? param.default ?? null);
+      }
     });
-    cachedEndpointInfo = await cachedGradioClient.view_api();
-    console.log(
-      "Connected to Gradio Space:",
-      spaceId,
-      "Named endpoints:",
-      Object.keys(cachedEndpointInfo?.named_endpoints || {}),
-      "Unnamed endpoints:",
-      Object.keys(cachedEndpointInfo?.unnamed_endpoints || {})
+
+    if (hasNames) {
+      return await client.predict(endpointName, namedPayload);
+    }
+    const positional = params.map((param, idx) =>
+      idx === 0 ? handle_file(imageBlob) : (param.parameter_default ?? param.default ?? null)
+    );
+    return await client.predict(
+      endpointName,
+      positional.length > 0 ? positional : [handle_file(imageBlob)]
     );
   }
-  return { client: cachedGradioClient, apiInfo: cachedEndpointInfo };
+
+  return await client.predict(0, [handle_file(imageBlob)]);
 }
 
 app.post("/api/colorize-page", async (req, res) => {
@@ -420,14 +465,13 @@ app.post("/api/colorize-page", async (req, res) => {
       return res.json({ coloredUrl: cached.url });
     }
 
-    // Fetch relative proxy routes via localhost so Render doesn't block external hairpin calls
     const fullUrl = imageUrl.startsWith("http")
       ? imageUrl
       : `http://localhost:${port}${imageUrl}`;
 
     const imgRes = await fetch(fullUrl, { headers: MANGADEX_HEADERS });
     if (!imgRes.ok) {
-      throw new Error(`Image fetch failed (${imgRes.status}) for ${fullUrl}`);
+      throw new Error(`Image fetch failed (${imgRes.status})`);
     }
 
     const arrayBuffer = await imgRes.arrayBuffer();
@@ -435,25 +479,32 @@ app.post("/api/colorize-page", async (req, res) => {
     const imageBlob = new Blob([arrayBuffer], { type: contentType });
 
     const { handle_file } = await import("@gradio/client");
-    const { client, apiInfo } = await getGradioClient();
 
-    const namedEndpoints = apiInfo?.named_endpoints || {};
-    const unnamedEndpoints = apiInfo?.unnamed_endpoints || {};
+    // Put last known working Space first, then try remaining candidates
+    const orderedSpaces = workingSpaceId
+      ? [workingSpaceId, ...CANDIDATE_SPACES.filter(s => s !== workingSpaceId)]
+      : [...new Set(CANDIDATE_SPACES)];
 
-    let result;
-    const namedKeys = Object.keys(namedEndpoints);
+    let result = null;
+    let lastError = null;
 
-    if (namedKeys.length > 0) {
-      const endpointName = namedKeys[0];
-      const params = namedEndpoints[endpointName]?.parameters || [];
-      const payload = params.map((param, idx) => {
-        if (idx === 0) return handle_file(imageBlob);
-        return param.default !== undefined ? param.default : null;
-      });
-      result = await client.predict(endpointName, payload.length > 0 ? payload : [handle_file(imageBlob)]);
-    } else {
-      const fnIndex = Number(Object.keys(unnamedEndpoints)[0] || 0);
-      result = await client.predict(fnIndex, [handle_file(imageBlob)]);
+    for (const spaceId of orderedSpaces) {
+      try {
+        result = await runColorizerOnSpace(spaceId, imageBlob, handle_file);
+        break;
+      } catch (spaceErr) {
+        console.warn(`Space ${spaceId} failed:`, spaceErr?.message || spaceErr);
+        lastError = spaceErr;
+        if (workingSpaceId === spaceId) {
+          workingSpaceId = null;
+          cachedGradioClient = null;
+          cachedEndpointInfo = null;
+        }
+      }
+    }
+
+    if (!result) {
+      throw lastError || new Error("All colorizer Spaces failed");
     }
 
     const output = Array.isArray(result?.data) ? result.data[0] : result?.data;
@@ -467,10 +518,8 @@ app.post("/api/colorize-page", async (req, res) => {
     colorCache.set(imageUrl, { url: coloredUrl, ts: Date.now() });
     res.json({ coloredUrl });
   } catch (err) {
-    cachedGradioClient = null;
-    cachedEndpointInfo = null;
     console.error("Colorization failed:", err);
-    res.status(502).json({ error: err.message || "Colorization service busy or unavailable" });
+    res.status(502).json({ error: err?.message || "Colorization service busy or unavailable" });
   }
 });
 
