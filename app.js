@@ -470,13 +470,14 @@ app.get("/api/colorizer-warmup", async (req, res) => {
   })();
 });
 
+const sharp = require("sharp");
+
 async function fetchRawMangaImageBlob(imageUrl) {
   const cachedRaw = rawImageCache.get(imageUrl);
   if (cachedRaw && Date.now() - cachedRaw.ts < RAW_CACHE_TTL) {
-    return new Blob([cachedRaw.buffer], { type: cachedRaw.contentType });
+    return new Blob([cachedRaw.buffer], { type: "image/jpeg" });
   }
 
-  // Unwrap /api/proxy-image?url=... to avoid an extra localhost HTTP hop
   let directUrl = imageUrl;
   if (imageUrl.startsWith("/api/proxy-image?url=")) {
     directUrl = decodeURIComponent(imageUrl.split("url=")[1]);
@@ -489,11 +490,14 @@ async function fetchRawMangaImageBlob(imageUrl) {
     throw new Error(`Image fetch failed (${imgRes.status})`);
   }
 
-  const buffer = Buffer.from(await imgRes.arrayBuffer());
-  const contentType = imgRes.headers.get("content-type") || "image/jpeg";
+  const rawBuffer = Buffer.from(await imgRes.arrayBuffer());
+  const resizedBuffer = await sharp(rawBuffer)
+    .resize({ width: 768, withoutEnlargement: true })
+    .jpeg({ quality: 82 })
+    .toBuffer();
 
-  rawImageCache.set(imageUrl, { buffer, contentType, ts: Date.now() });
-  return new Blob([buffer], { type: contentType });
+  rawImageCache.set(imageUrl, { buffer: resizedBuffer, contentType: "image/jpeg", ts: Date.now() });
+  return new Blob([resizedBuffer], { type: "image/jpeg" });
 }
 
 app.post("/api/colorize-page", async (req, res) => {
