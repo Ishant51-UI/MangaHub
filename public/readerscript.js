@@ -220,7 +220,7 @@ async function toggleChapterColorization() {
 
   const pending = new Set(originalPages.map((_, idx) => idx));
   const inFlight = new Set();
-  const maxConcurrency = 3;
+  const maxConcurrency = 2;
   let completedCount = 0;
   let failedCount = 0;
 
