@@ -166,6 +166,59 @@
   display: block;
 }
 
+.mh-oauth-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: #222222;
+  color: #ffffff;
+  border: 1px solid #383838;
+  border-radius: 8px;
+  padding: 0.72rem 1rem;
+  font-size: 0.93rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+.mh-oauth-btn:hover:not(:disabled) {
+  background: #2b2b2b;
+  border-color: #525252;
+  transform: translateY(-1px);
+}
+
+.mh-oauth-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.mh-oauth-btn svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.mh-oauth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #808080;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 2px 0;
+}
+
+.mh-oauth-divider::before,
+.mh-oauth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #2e2e2e;
+}
+
 .mh-auth-form {
   display: flex;
   flex-direction: column;

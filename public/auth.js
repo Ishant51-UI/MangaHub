@@ -30,6 +30,15 @@
     </svg>
   `;
 
+  const GOOGLE_ICON_SVG = `
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="#EA4335" d="M12 10.2v3.92h5.46c-.24 1.26-.96 2.33-2.04 3.04l3.3 2.56c1.92-1.77 3.03-4.38 3.03-7.47 0-.72-.06-1.41-.19-2.05H12z"></path>
+      <path fill="#34A853" d="M12 22c2.75 0 5.06-.91 6.75-2.48l-3.3-2.56c-.91.61-2.08.97-3.45.97-2.65 0-4.9-1.79-5.7-4.2H2.89v2.64A10 10 0 0 0 12 22z"></path>
+      <path fill="#4A90E2" d="M6.3 13.73A5.99 5.99 0 0 1 5.98 12c0-.6.11-1.18.32-1.73V7.63H2.89A10 10 0 0 0 2 12c0 1.61.39 3.14 1.09 4.37l3.21-2.64z"></path>
+      <path fill="#FBBC05" d="M12 6.07c1.5 0 2.84.52 3.9 1.53l2.92-2.92C17.05 3.04 14.74 2 12 2A10 10 0 0 0 2.89 7.63l3.41 2.64c.8-2.41 3.05-4.2 5.7-4.2z"></path>
+    </svg>
+  `;
+
   function setPanelVisible(el, visible) {
     if (!el) return;
     el.hidden = !visible;
@@ -87,6 +96,11 @@
 
         <!-- Sign In Form -->
         <form id="mh-signin-form" class="mh-auth-form" novalidate>
+          <button type="button" class="mh-oauth-btn" data-oauth-provider="oauth_google" data-oauth-mode="signin">
+            ${GOOGLE_ICON_SVG}
+            <span>Continue with Google</span>
+          </button>
+          <div class="mh-oauth-divider"><span>or</span></div>
           <div class="mh-auth-field">
             <label for="mh-signin-email">Email</label>
             <input id="mh-signin-email" type="email" autocomplete="email" placeholder="you@example.com" required>
@@ -103,6 +117,11 @@
 
         <!-- Sign Up Form -->
         <form id="mh-signup-form" class="mh-auth-form mh-hidden" hidden novalidate>
+          <button type="button" class="mh-oauth-btn" data-oauth-provider="oauth_google" data-oauth-mode="signup">
+            ${GOOGLE_ICON_SVG}
+            <span>Continue with Google</span>
+          </button>
+          <div class="mh-oauth-divider"><span>or</span></div>
           <div class="mh-auth-field">
             <label for="mh-signup-email">Email</label>
             <input id="mh-signup-email" type="email" autocomplete="email" placeholder="you@example.com" required>
@@ -168,6 +187,12 @@
       });
     });
 
+    modal.querySelectorAll("[data-oauth-provider]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        handleOAuthRedirect(btn.dataset.oauthProvider, btn.dataset.oauthMode);
+      });
+    });
+
     document.getElementById("mh-signin-form").addEventListener("submit", handleSignInSubmit);
     document.getElementById("mh-signup-form").addEventListener("submit", handleSignUpSubmit);
     document.getElementById("mh-verify-form").addEventListener("submit", handleVerifySubmit);
@@ -223,6 +248,9 @@
     }
     if (resendBtn) resendBtn.disabled = busy;
     if (backBtn) backBtn.disabled = busy;
+    document.querySelectorAll("[data-oauth-provider]").forEach(btn => {
+      btn.disabled = busy;
+    });
   }
 
   function setAuthView(mode, infoMessage = "") {
@@ -300,6 +328,42 @@
     resetPasswordVisibility(modal);
     showError("");
     showInfo("");
+  }
+
+  async function handleOAuthRedirect(strategy, mode = "signin") {
+    if (isSubmitting) return;
+
+    if (!clerkReady || !window.Clerk?.client) {
+      showError("Authentication service is still loading. Please try again in a moment.");
+      return;
+    }
+
+    showError("");
+    showInfo("");
+    setBusy(true);
+
+    try {
+      const params = {
+        strategy,
+        redirectUrl: "/sso-callback",
+        redirectUrlComplete: "/"
+      };
+
+      if (mode === "signup" && window.Clerk.client.signUp) {
+        try {
+          await window.Clerk.client.signUp.authenticateWithRedirect(params);
+          return;
+        } catch {
+          await window.Clerk.client.signIn.authenticateWithRedirect(params);
+          return;
+        }
+      }
+
+      await window.Clerk.client.signIn.authenticateWithRedirect(params);
+    } catch (err) {
+      showError(extractClerkError(err));
+      setBusy(false);
+    }
   }
 
   async function handleSignInSubmit(e) {

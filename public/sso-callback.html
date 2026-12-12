@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Completing Sign In — Manga Hub</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #121212;
+      color: #ffffff;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      padding: 20px;
+      box-sizing: border-box;
+    }
+    .sso-card {
+      width: 100%;
+      max-width: 400px;
+      background: #171717;
+      border: 1px solid #2e2e2e;
+      border-top: 3px solid #e63946;
+      border-radius: 14px;
+      padding: 28px 24px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+      box-sizing: border-box;
+    }
+    .sso-spinner {
+      width: 38px;
+      height: 38px;
+      margin: 0 auto 16px;
+      border: 3px solid #2e2e2e;
+      border-top-color: #e63946;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    h1 { margin: 0 0 8px; font-size: 1.25rem; }
+    p { margin: 0; color: #aaaaaa; font-size: 0.92rem; line-height: 1.5; }
+    .sso-home-link {
+      display: none;
+      margin-top: 18px;
+      padding: 10px 18px;
+      background: #e63946;
+      color: #ffffff;
+      text-decoration: none;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="sso-card">
+    <div class="sso-spinner" id="sso-spinner"></div>
+    <h1 id="sso-title">Completing sign-in...</h1>
+    <p id="sso-message">Please wait while we verify your Google account.</p>
+    <a href="/" id="sso-home-link" class="sso-home-link">Return to Manga Hub</a>
+  </div>
+
+  <script
+    crossorigin="anonymous"
+    data-clerk-publishable-key="pk_test_ZnVuLWh1c2t5LTY3NjguY2xlcmsuYWNjb3VudHMuZGV2JA"
+    src="https://fun-husky-6768.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js">
+  </script>
+  <script>
+    window.addEventListener("load", async () => {
+      const spinner = document.getElementById("sso-spinner");
+      const titleEl = document.getElementById("sso-title");
+      const msgEl = document.getElementById("sso-message");
+      const homeLink = document.getElementById("sso-home-link");
+
+      try {
+        if (!window.Clerk) throw new Error("Clerk SDK failed to load.");
+        await window.Clerk.load();
+        await window.Clerk.handleRedirectCallback({
+          afterSignInUrl: "/",
+          afterSignUpUrl: "/",
+          signInForceRedirectUrl: "/",
+          signUpForceRedirectUrl: "/"
+        });
+
+        if (window.Clerk.isSignedIn) {
+          window.location.replace("/");
+          return;
+        }
+
+        const signUpStatus = window.Clerk.client?.signUp?.status;
+        const signInStatus = window.Clerk.client?.signIn?.status;
+        if (
+          signUpStatus === "missing_requirements" ||
+          signInStatus === "needs_second_factor" ||
+          signInStatus === "needs_client_trust"
+        ) {
+          throw new Error("Additional verification is required to finish signing in. Please return home and try again.");
+        }
+
+        window.location.replace("/");
+      } catch (err) {
+        if (spinner) spinner.style.display = "none";
+        if (titleEl) titleEl.textContent = "Sign-in could not be completed";
+        if (msgEl) {
+          msgEl.textContent =
+            err?.errors?.[0]?.longMessage ||
+            err?.errors?.[0]?.message ||
+            err?.message ||
+            "Please return home and try again.";
+        }
+        if (homeLink) homeLink.style.display = "inline-block";
+      }
+    });
+  </script>
+</body>
+</html>

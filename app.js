@@ -993,6 +993,10 @@ app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "home.html"));
 });
 
+app.get("/sso-callback", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "sso-callback.html"));
+});
+
 app.get("/error", (req, res) => {
   res.send("Login Failed. Please try again.");
 });
