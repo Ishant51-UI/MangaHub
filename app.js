@@ -394,8 +394,6 @@ let warmupPromise = null;
 
 const CANDIDATE_SPACES = [
   process.env.HF_COLORIZER_SPACE,
-  "masterofaudio2077/Sana-Manga-Coloring",
-  "kaushikpaul/Manga-Colorizer",
   "sharky172/manga-light-colorizer"
 ].filter(Boolean);
 
