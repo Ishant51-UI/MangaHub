@@ -9,15 +9,21 @@
   display: none;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
+  padding: 20px;
+  overflow-y: auto;
 }
 
 .mh-auth-modal.open {
   display: flex;
 }
 
+.mh-auth-modal [hidden],
+.mh-auth-modal .mh-hidden {
+  display: none !important;
+}
+
 .mh-auth-backdrop {
-  position: absolute;
+  position: fixed;
   inset: 0;
   background: rgba(5, 5, 8, 0.78);
   backdrop-filter: blur(8px);
@@ -27,12 +33,14 @@
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 420px;
+  max-width: 430px;
+  margin: auto;
+  box-sizing: border-box;
   background: #171717;
   border: 1px solid #2e2e2e;
   border-top: 3px solid #e63946;
   border-radius: 14px;
-  padding: 1.75rem 1.5rem 1.5rem;
+  padding: 28px 24px 26px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
   color: #ffffff;
   font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
@@ -52,16 +60,21 @@
 
 .mh-auth-close {
   position: absolute;
-  top: 12px;
+  top: 14px;
   right: 14px;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: transparent;
   border: none;
   color: #999999;
-  font-size: 1.5rem;
+  font-size: 1.45rem;
   line-height: 1;
   cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 6px;
+  padding: 0;
+  border-radius: 8px;
   transition: color 0.2s ease, background 0.2s ease;
 }
 
@@ -72,7 +85,8 @@
 
 .mh-auth-brand {
   text-align: center;
-  margin-bottom: 1.15rem;
+  margin: 4px 0 20px;
+  padding: 0 28px;
 }
 
 .mh-auth-brand h2 {
@@ -188,6 +202,46 @@
   box-shadow: 0 0 0 3px rgba(230, 57, 70, 0.22);
 }
 
+.mh-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.mh-password-wrap input {
+  padding-right: 44px;
+}
+
+.mh-password-toggle {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: #9a9a9a;
+  cursor: pointer;
+  padding: 0;
+  transition: color 0.2s ease, background 0.2s ease;
+}
+
+.mh-password-toggle:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.mh-password-toggle svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
 .mh-otp-input {
   text-align: center;
   letter-spacing: 0.45rem;
@@ -229,7 +283,8 @@
   justify-content: space-between;
   align-items: center;
   gap: 0.75rem;
-  margin-top: 0.25rem;
+  margin-top: 6px;
+  padding: 4px 2px 2px;
 }
 
 .mh-auth-link-btn {

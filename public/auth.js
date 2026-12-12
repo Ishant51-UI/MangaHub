@@ -15,6 +15,38 @@
 
   const changeListeners = new Set();
 
+  const EYE_OPEN_SVG = `
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+      <circle cx="12" cy="12" r="3"></circle>
+    </svg>
+  `;
+
+  const EYE_CLOSED_SVG = `
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+      <line x1="1" y1="1" x2="23" y2="23"></line>
+    </svg>
+  `;
+
+  function setPanelVisible(el, visible) {
+    if (!el) return;
+    el.hidden = !visible;
+    el.classList.toggle("mh-hidden", !visible);
+  }
+
+  function resetPasswordVisibility(modal) {
+    if (!modal) return;
+    modal.querySelectorAll("[data-toggle-password]").forEach(btn => {
+      const target = document.getElementById(btn.dataset.togglePassword);
+      if (target) target.type = "password";
+      btn.setAttribute("aria-label", "Show password");
+      btn.setAttribute("aria-pressed", "false");
+      btn.innerHTML = EYE_OPEN_SVG;
+    });
+  }
+
   function extractClerkError(err) {
     return (
       err?.errors?.[0]?.longMessage ||
@@ -61,27 +93,33 @@
           </div>
           <div class="mh-auth-field">
             <label for="mh-signin-password">Password</label>
-            <input id="mh-signin-password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+            <div class="mh-password-wrap">
+              <input id="mh-signin-password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+              <button type="button" class="mh-password-toggle" data-toggle-password="mh-signin-password" aria-label="Show password" aria-pressed="false">${EYE_OPEN_SVG}</button>
+            </div>
           </div>
           <button type="submit" id="mh-signin-submit" class="mh-auth-submit">Sign In</button>
         </form>
 
         <!-- Sign Up Form -->
-        <form id="mh-signup-form" class="mh-auth-form" hidden novalidate>
+        <form id="mh-signup-form" class="mh-auth-form mh-hidden" hidden novalidate>
           <div class="mh-auth-field">
             <label for="mh-signup-email">Email</label>
             <input id="mh-signup-email" type="email" autocomplete="email" placeholder="you@example.com" required>
           </div>
           <div class="mh-auth-field">
             <label for="mh-signup-password">Password</label>
-            <input id="mh-signup-password" type="password" autocomplete="new-password" placeholder="Create a strong password" required>
+            <div class="mh-password-wrap">
+              <input id="mh-signup-password" type="password" autocomplete="new-password" placeholder="Create a strong password" required>
+              <button type="button" class="mh-password-toggle" data-toggle-password="mh-signup-password" aria-label="Show password" aria-pressed="false">${EYE_OPEN_SVG}</button>
+            </div>
           </div>
           <div id="clerk-captcha" class="mh-captcha-wrap"></div>
           <button type="submit" id="mh-signup-submit" class="mh-auth-submit">Create Account</button>
         </form>
 
         <!-- 6-Digit Email Verification / Device Trust Form -->
-        <form id="mh-verify-form" class="mh-auth-form" hidden novalidate>
+        <form id="mh-verify-form" class="mh-auth-form mh-hidden" hidden novalidate>
           <p id="mh-verify-subtitle" class="mh-verify-subtitle"></p>
           <div class="mh-auth-field">
             <label for="mh-verify-code">6-Digit Verification Code</label>
@@ -115,6 +153,18 @@
       btn.addEventListener("click", () => {
         if (isSubmitting) return;
         setAuthView(btn.dataset.authTab);
+      });
+    });
+
+    modal.querySelectorAll("[data-toggle-password]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const input = document.getElementById(btn.dataset.togglePassword);
+        if (!input) return;
+        const showing = input.type === "text";
+        input.type = showing ? "password" : "text";
+        btn.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+        btn.setAttribute("aria-pressed", String(!showing));
+        btn.innerHTML = showing ? EYE_OPEN_SVG : EYE_CLOSED_SVG;
       });
     });
 
@@ -191,10 +241,10 @@
     if (mode === "signin" || mode === "signup") {
       activeTab = mode;
       verifyMode = null;
-      tabs.hidden = false;
-      signInForm.hidden = mode !== "signin";
-      signUpForm.hidden = mode !== "signup";
-      verifyForm.hidden = true;
+      setPanelVisible(tabs, true);
+      setPanelVisible(signInForm, mode === "signin");
+      setPanelVisible(signUpForm, mode === "signup");
+      setPanelVisible(verifyForm, false);
 
       tabs.querySelectorAll("[data-auth-tab]").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.authTab === mode);
@@ -213,10 +263,10 @@
       });
     } else if (mode === "signin-verify" || mode === "signup-verify") {
       verifyMode = mode === "signin-verify" ? "signin" : "signup";
-      tabs.hidden = true;
-      signInForm.hidden = true;
-      signUpForm.hidden = true;
-      verifyForm.hidden = false;
+      setPanelVisible(tabs, false);
+      setPanelVisible(signInForm, false);
+      setPanelVisible(signUpForm, false);
+      setPanelVisible(verifyForm, true);
 
       if (verifyMode === "signin") {
         heading.textContent = "Verify this device";
@@ -238,6 +288,7 @@
     activeSignIn = null;
     activeSignUp = null;
     activeEmailFactor = null;
+    resetPasswordVisibility(modal);
     setAuthView(mode === "signup" ? "signup" : "signin");
     modal.classList.add("open");
   }
@@ -246,6 +297,7 @@
     const modal = document.getElementById("mh-auth-modal");
     if (!modal) return;
     modal.classList.remove("open");
+    resetPasswordVisibility(modal);
     showError("");
     showInfo("");
   }
