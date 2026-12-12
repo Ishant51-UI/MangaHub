@@ -36,6 +36,7 @@ async function loadViews() {
   if (!mangaId) return;
   try {
     const res = await fetch(`/views/${mangaId}`);
+    if (!res.ok) return;
     const data = await res.json();
 
     let formattedViews = data.views;
@@ -51,57 +52,86 @@ async function loadViews() {
   }
 }
 
-function loadMangaDetails() {
+async function fetchJsonWithRetry(url, retries = 2) {
+  const res = await fetch(url);
+  if (!res.ok) {
+    if ((res.status === 502 || res.status === 503 || res.status === 504) && retries > 0) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      return fetchJsonWithRetry(url, retries - 1);
+    }
+    throw new Error(`Server responded with ${res.status}`);
+  }
+
+  const contentType = res.headers.get("content-type") || "";
+  if (!contentType.includes("application/json")) {
+    if (retries > 0) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      return fetchJsonWithRetry(url, retries - 1);
+    }
+    throw new Error("Received non-JSON response from server");
+  }
+
+  return await res.json();
+}
+
+async function loadMangaDetails() {
   if (!mangaId) return;
-  fetch(`/api/manga/${mangaId}`)
-    .then(res => res.json())
-    .then(data => {
-      document.getElementById("manga-title").textContent = data.manga.title;
-      document.getElementById("manga-image").src = data.manga.cover_image;
-      document.getElementById("manga-description").textContent = data.manga.description;
 
-      const chapterList = document.getElementById("chapter-list");
-      chapterList.innerHTML = "";
-      const tagsContainer = document.getElementById("manga-tags");
-      if (tagsContainer) {
-        const pills = [];
+  try {
+    const data = await fetchJsonWithRetry(`/api/manga/${encodeURIComponent(mangaId)}`);
 
-        if (data.manga.status) {
-          pills.push(`<span class="tag-pill status-badge">${data.manga.status}</span>`);
-        }
-        if (data.manga.year) {
-          pills.push(`<span class="tag-pill">${data.manga.year}</span>`);
-        }
-        if (Array.isArray(data.manga.tags)) {
-          data.manga.tags.forEach(tag => {
-            pills.push(`<span class="tag-pill">${tag.name}</span>`);
-          });
-        }
+    document.getElementById("manga-title").textContent = data.manga.title;
+    document.getElementById("manga-image").src = data.manga.cover_image;
+    document.getElementById("manga-description").textContent = data.manga.description;
 
-        tagsContainer.innerHTML = pills.join("");
+    const chapterList = document.getElementById("chapter-list");
+    chapterList.innerHTML = "";
+    const tagsContainer = document.getElementById("manga-tags");
+    if (tagsContainer) {
+      const pills = [];
+
+      if (data.manga.status) {
+        pills.push(`<span class="tag-pill status-badge">${data.manga.status}</span>`);
       }
-      if (!data.chapters || data.chapters.length === 0) {
-        chapterList.innerHTML = `<p style="color:#999; padding:1rem 0;">No English chapters available for this title on MangaDex.</p>`;
-        return;
+      if (data.manga.year) {
+        pills.push(`<span class="tag-pill">${data.manga.year}</span>`);
+      }
+      if (Array.isArray(data.manga.tags)) {
+        data.manga.tags.forEach(tag => {
+          pills.push(`<span class="tag-pill">${tag.name}</span>`);
+        });
       }
 
-      const readable = data.chapters.find(ch => !ch.isExternal);
-      firstReadableChapter = readable ? readable.chapter_number : null;
+      tagsContainer.innerHTML = pills.join("");
+    }
 
-      data.chapters.forEach(chapter => {
-        const badge = chapter.isExternal
-          ? `<span style="font-size:0.75rem; color:#e63946; margin-left:8px;">(Official External ↗)</span>`
-          : "";
-        const extArg = chapter.externalUrl ? `'${chapter.externalUrl}'` : "null";
+    if (!data.chapters || data.chapters.length === 0) {
+      chapterList.innerHTML = `<p style="color:#999; padding:1rem 0;">No English chapters available for this title on MangaDex.</p>`;
+      return;
+    }
 
-        chapterList.innerHTML += `
-          <div class="chapter-card" onclick="openChapter('${mangaId}', '${chapter.chapter_number}', ${extArg})">
-            <h4>Chapter ${chapter.chapter_number} - ${chapter.title} ${badge}</h4>
-          </div>
-        `;
-      });
-    })
-    .catch(err => console.error("Failed to load manga details:", err));
+    const readable = data.chapters.find(ch => !ch.isExternal);
+    firstReadableChapter = readable ? readable.chapter_number : null;
+
+    data.chapters.forEach(chapter => {
+      const badge = chapter.isExternal
+        ? `<span style="font-size:0.75rem; color:#e63946; margin-left:8px;">(Official External ↗)</span>`
+        : "";
+      const extArg = chapter.externalUrl ? `'${chapter.externalUrl}'` : "null";
+
+      chapterList.innerHTML += `
+        <div class="chapter-card" onclick="openChapter('${mangaId}', '${chapter.chapter_number}', ${extArg})">
+          <h4>Chapter ${chapter.chapter_number} - ${chapter.title} ${badge}</h4>
+        </div>
+      `;
+    });
+  } catch (err) {
+    console.error("Failed to load manga details:", err);
+    const chapterList = document.getElementById("chapter-list");
+    if (chapterList) {
+      chapterList.innerHTML = `<p style="color:#e63946; padding:1rem 0;">Temporarily unable to load chapters. Please refresh in a moment.</p>`;
+    }
+  }
 }
 
 // ======================================
@@ -126,7 +156,7 @@ document.getElementById("save-btn").addEventListener("click", async () => {
   const manga = {
     slug: mangaId,
     title: document.getElementById("manga-title").textContent,
-    image: document.getElementById("manga-image").src
+    cover_image: document.getElementById("manga-image").src
   };
 
   try {
