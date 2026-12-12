@@ -113,13 +113,6 @@ body {
     margin-bottom: 1.1rem;
 }
 
-#manga-description {
-    color: #ccc;
-    font-size: 1rem;
-    line-height: 1.7;
-    margin-bottom: 1rem;
-}
-
 .manga-info p:last-of-type {
     color: #888;
     font-size: 0.9rem;

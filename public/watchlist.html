@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/css/header.css">
   <link rel="stylesheet" href="/css/footer.css">
   <link rel="stylesheet" href="/css/watchlist.css">
+  <link rel="stylesheet" href="/css/responsive.css">
 </head>
 <body>
 
@@ -15,7 +16,7 @@
     <nav>
       <a href="/">Home</a>
       <a href="/#popular-manga">All Manga</a>
-      <a href="#">App</a>
+      <a href="/#featured">Featured</a>
 
       <button id="login-btn" type="button">Login</button>
       <div id="user-button" style="display:none;"></div>
@@ -39,7 +40,7 @@
     <div id="watchlist-container" class="watchlist-grid"></div>
   </main>
 
-  <footer class="site-footer">
+  <footer class="site-footer" id="about">
     <div class="footer-content">
       <div class="footer-brand">
         <h2>Manga <span>Hub</span></h2>
@@ -65,8 +66,8 @@
 
       <div class="footer-links">
         <h3>About</h3>
-        <a href="mailto:your-email@example.com">Contact Us</a>
-        <a href="#">About Manga Hub</a>
+        <a href="/#featured">Discover Series</a>
+        <a href="#about">About Manga Hub</a>
       </div>
     </div>
 
@@ -89,6 +90,19 @@
   </script>
 
   <script>
+    const PLACEHOLDER_IMG =
+      "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+    let userButtonMounted = false;
+
+    function safeImageUrl(url) {
+      if (typeof url !== "string" || !url) return PLACEHOLDER_IMG;
+      if (url.startsWith("/api/proxy-image?") || url.startsWith("/uploads/") || url.startsWith("https://")) {
+        return url;
+      }
+      return PLACEHOLDER_IMG;
+    }
+
     function toggleSidebar() {
       document.getElementById("sidebar")?.classList.toggle("active");
     }
@@ -101,14 +115,22 @@
         if (loginBtn) loginBtn.style.display = "none";
         if (userButton) {
           userButton.style.display = "inline-flex";
-          Clerk.mountUserButton(userButton);
+          if (!userButtonMounted) {
+            Clerk.mountUserButton(userButton);
+            userButtonMounted = true;
+          }
         }
       } else {
-        if (window.Clerk && userButton) Clerk.unmountUserButton(userButton);
+        if (window.Clerk && userButton && userButtonMounted) {
+          Clerk.unmountUserButton(userButton);
+          userButtonMounted = false;
+        }
         if (userButton) userButton.style.display = "none";
         if (loginBtn) {
           loginBtn.style.display = "inline-block";
-          loginBtn.onclick = () => Clerk.openSignIn();
+          loginBtn.onclick = () => {
+            if (window.Clerk) Clerk.openSignIn();
+          };
         }
       }
     }
@@ -116,6 +138,7 @@
     async function loadWatchlist() {
       const container = document.getElementById("watchlist-container");
       const countEl = document.getElementById("watchlist-count");
+      if (!container || !countEl) return;
 
       if (!window.Clerk || !Clerk.isSignedIn || !Clerk.session) {
         container.className = "";
@@ -124,9 +147,12 @@
           <div class="empty-state">
             <h3>Sign in to view your Manga List</h3>
             <p>Save your favourite series and pick up right where you left off.</p>
-            <button type="button" onclick="Clerk.openSignIn()">Login Now</button>
+            <button type="button" id="empty-signin-btn">Login Now</button>
           </div>
         `;
+        document.getElementById("empty-signin-btn")?.addEventListener("click", () => {
+          if (window.Clerk) Clerk.openSignIn();
+        });
         return;
       }
 
@@ -135,11 +161,19 @@
         const res = await fetch("/watchlist-data", {
           headers: { Authorization: `Bearer ${token}` }
         });
+
+        if (!res.ok) {
+          throw new Error(`Failed to fetch watchlist (${res.status})`);
+        }
+
         const mangas = await res.json();
+        if (!Array.isArray(mangas)) {
+          throw new Error("Invalid watchlist response");
+        }
 
         countEl.textContent = `${mangas.length} saved`;
 
-        if (!Array.isArray(mangas) || mangas.length === 0) {
+        if (mangas.length === 0) {
           container.className = "";
           container.innerHTML = `
             <div class="empty-state">
@@ -152,24 +186,71 @@
         }
 
         container.className = "watchlist-grid";
-        container.innerHTML = mangas
-          .map(
-            manga => `
-              <div class="watchlist-card" id="card-${manga.slug}">
-                <img src="${manga.image}" alt="${manga.title}" onclick="window.location.href='/manga.html?id=${manga.slug}'">
-                <div class="watchlist-card-body">
-                  <h3 onclick="window.location.href='/manga.html?id=${manga.slug}'">${manga.title}</h3>
-                  <div class="watchlist-actions">
-                    <button class="btn-read-item" onclick="window.location.href='/manga.html?id=${manga.slug}'">Read</button>
-                    <button class="btn-remove-item" onclick="removeManga('${manga.slug}')">Remove</button>
-                  </div>
-                </div>
-              </div>
-            `
-          )
-          .join("");
+        container.textContent = "";
+
+        const fragment = document.createDocumentFragment();
+        mangas.forEach(manga => {
+          const detailUrl = `/manga.html?id=${encodeURIComponent(manga.slug)}`;
+
+          const card = document.createElement("div");
+          card.className = "watchlist-card";
+          card.id = `card-${manga.slug}`;
+
+          const img = document.createElement("img");
+          img.src = safeImageUrl(manga.cover_image);
+          img.alt = manga.title || "Manga Cover";
+          img.addEventListener("click", () => {
+            window.location.href = detailUrl;
+          });
+
+          const body = document.createElement("div");
+          body.className = "watchlist-card-body";
+
+          const title = document.createElement("h3");
+          title.textContent = manga.title || "Untitled";
+          title.addEventListener("click", () => {
+            window.location.href = detailUrl;
+          });
+
+          const actions = document.createElement("div");
+          actions.className = "watchlist-actions";
+
+          const readBtn = document.createElement("button");
+          readBtn.className = "btn-read-item";
+          readBtn.type = "button";
+          readBtn.textContent = "Read";
+          readBtn.addEventListener("click", () => {
+            window.location.href = detailUrl;
+          });
+
+          const removeBtn = document.createElement("button");
+          removeBtn.className = "btn-remove-item";
+          removeBtn.type = "button";
+          removeBtn.textContent = "Remove";
+          removeBtn.addEventListener("click", () => {
+            removeManga(manga.slug);
+          });
+
+          actions.appendChild(readBtn);
+          actions.appendChild(removeBtn);
+          body.appendChild(title);
+          body.appendChild(actions);
+          card.appendChild(img);
+          card.appendChild(body);
+          fragment.appendChild(card);
+        });
+
+        container.appendChild(fragment);
       } catch (err) {
         console.error("Failed to load watchlist:", err);
+        container.className = "";
+        countEl.textContent = "";
+        container.innerHTML = `
+          <div class="empty-state">
+            <h3>Could not load your list</h3>
+            <p>Please refresh the page in a moment.</p>
+          </div>
+        `;
       }
     }
 
@@ -177,10 +258,13 @@
       if (!window.Clerk || !Clerk.session) return;
       try {
         const token = await Clerk.session.getToken();
-        await fetch(`/remove-manga/${encodeURIComponent(slug)}`, {
+        const res = await fetch(`/remove-manga/${encodeURIComponent(slug)}`, {
           method: "DELETE",
           headers: { Authorization: `Bearer ${token}` }
         });
+        if (!res.ok) {
+          throw new Error(`Remove failed (${res.status})`);
+        }
         loadWatchlist();
       } catch (err) {
         console.error("Failed to remove manga:", err);
@@ -188,6 +272,7 @@
     }
 
     window.addEventListener("load", async () => {
+      if (!window.Clerk) return;
       try {
         await Clerk.load({
           ui: { ClerkUI: window.__internal_ClerkUICtor }

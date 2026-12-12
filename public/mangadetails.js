@@ -2,30 +2,66 @@
 // 1. GLOBAL HELPERS & URL PARAMS
 // ======================================
 
+const PLACEHOLDER_IMG =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
 const params = new URLSearchParams(window.location.search);
 const mangaId = params.get("id");
 let firstReadableChapter = null;
 
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function safeImageUrl(url) {
+  if (typeof url !== "string" || !url) return PLACEHOLDER_IMG;
+  if (url.startsWith("/api/proxy-image?") || url.startsWith("/uploads/") || url.startsWith("https://")) {
+    return url;
+  }
+  return PLACEHOLDER_IMG;
+}
+
+function isSafeHttpUrl(url) {
+  if (typeof url !== "string" || !url) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 function toggleSidebar() {
-  document.getElementById("sidebar").classList.toggle("active");
+  document.getElementById("sidebar")?.classList.toggle("active");
 }
 
 function showToast(message) {
   const toast = document.getElementById("toast");
+  if (!toast) return;
   toast.textContent = message;
   toast.classList.add("show");
 
-  setTimeout(() => {
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(() => {
     toast.classList.remove("show");
   }, 3000);
 }
 
 function openChapter(mangaSlug, chapterNumber, externalUrl = null) {
   if (externalUrl) {
-    window.open(externalUrl, "_blank", "noopener,noreferrer");
+    if (isSafeHttpUrl(externalUrl)) {
+      window.open(externalUrl, "_blank", "noopener,noreferrer");
+    } else {
+      showToast("Invalid external chapter link");
+    }
     return;
   }
-  window.location.href = `/reader.html?id=${mangaSlug}&chapter=${encodeURIComponent(chapterNumber)}`;
+  window.location.href = `/reader.html?id=${encodeURIComponent(mangaSlug)}&chapter=${encodeURIComponent(chapterNumber)}`;
 }
 
 // ======================================
@@ -33,20 +69,25 @@ function openChapter(mangaSlug, chapterNumber, externalUrl = null) {
 // ======================================
 
 async function loadViews() {
-  if (!mangaId) return;
+  const viewsEl = document.getElementById("manga-views");
+  if (!mangaId) {
+    if (viewsEl) viewsEl.textContent = "0 views";
+    return;
+  }
+
   try {
-    const res = await fetch(`/views/${mangaId}`);
+    const res = await fetch(`/views/${encodeURIComponent(mangaId)}`);
     if (!res.ok) return;
     const data = await res.json();
 
-    let formattedViews = data.views;
+    let formattedViews = typeof data.views === "number" ? data.views : 0;
     if (formattedViews >= 1000000) {
       formattedViews = (formattedViews / 1000000).toFixed(2) + "m";
     } else if (formattedViews >= 1000) {
       formattedViews = (formattedViews / 1000).toFixed(2) + "k";
     }
 
-    document.getElementById("manga-views").textContent = `${formattedViews} views`;
+    if (viewsEl) viewsEl.textContent = `${formattedViews} views`;
   } catch (err) {
     console.error("Failed to load views:", err);
   }
@@ -75,35 +116,49 @@ async function fetchJsonWithRetry(url, retries = 2) {
 }
 
 async function loadMangaDetails() {
-  if (!mangaId) return;
+  const titleEl = document.getElementById("manga-title");
+  const imageEl = document.getElementById("manga-image");
+  const descEl = document.getElementById("manga-description");
+  const chapterList = document.getElementById("chapter-list");
+  const tagsContainer = document.getElementById("manga-tags");
+
+  if (!mangaId) {
+    if (titleEl) titleEl.textContent = "Manga Not Specified";
+    if (descEl) descEl.textContent = "Please choose a manga from the home page.";
+    if (chapterList) {
+      chapterList.innerHTML = `<p style="color:#999; padding:1rem 0;">No manga selected.</p>`;
+    }
+    return;
+  }
 
   try {
     const data = await fetchJsonWithRetry(`/api/manga/${encodeURIComponent(mangaId)}`);
 
-    document.getElementById("manga-title").textContent = data.manga.title;
-    document.getElementById("manga-image").src = data.manga.cover_image;
-    document.getElementById("manga-description").textContent = data.manga.description;
+    if (titleEl) titleEl.textContent = data.manga.title || "Untitled";
+    if (imageEl) imageEl.src = safeImageUrl(data.manga.cover_image);
+    if (descEl) descEl.textContent = data.manga.description || "No description available.";
 
-    const chapterList = document.getElementById("chapter-list");
-    chapterList.innerHTML = "";
-    const tagsContainer = document.getElementById("manga-tags");
+    if (chapterList) chapterList.textContent = "";
+
     if (tagsContainer) {
       const pills = [];
 
       if (data.manga.status) {
-        pills.push(`<span class="tag-pill status-badge">${data.manga.status}</span>`);
+        pills.push(`<span class="tag-pill status-badge">${escapeHtml(data.manga.status)}</span>`);
       }
       if (data.manga.year) {
-        pills.push(`<span class="tag-pill">${data.manga.year}</span>`);
+        pills.push(`<span class="tag-pill">${escapeHtml(data.manga.year)}</span>`);
       }
       if (Array.isArray(data.manga.tags)) {
         data.manga.tags.forEach(tag => {
-          pills.push(`<span class="tag-pill">${tag.name}</span>`);
+          pills.push(`<span class="tag-pill">${escapeHtml(tag.name)}</span>`);
         });
       }
 
       tagsContainer.innerHTML = pills.join("");
     }
+
+    if (!chapterList) return;
 
     if (!data.chapters || data.chapters.length === 0) {
       chapterList.innerHTML = `<p style="color:#999; padding:1rem 0;">No English chapters available for this title on MangaDex.</p>`;
@@ -113,21 +168,36 @@ async function loadMangaDetails() {
     const readable = data.chapters.find(ch => !ch.isExternal);
     firstReadableChapter = readable ? readable.chapter_number : null;
 
+    const fragment = document.createDocumentFragment();
     data.chapters.forEach(chapter => {
-      const badge = chapter.isExternal
-        ? `<span style="font-size:0.75rem; color:#e63946; margin-left:8px;">(Official External ↗)</span>`
-        : "";
-      const extArg = chapter.externalUrl ? `'${chapter.externalUrl}'` : "null";
+      const card = document.createElement("div");
+      card.className = "chapter-card";
 
-      chapterList.innerHTML += `
-        <div class="chapter-card" onclick="openChapter('${mangaId}', '${chapter.chapter_number}', ${extArg})">
-          <h4>Chapter ${chapter.chapter_number} - ${chapter.title} ${badge}</h4>
-        </div>
-      `;
+      const heading = document.createElement("h4");
+      heading.textContent = `Chapter ${chapter.chapter_number} - ${chapter.title}`;
+
+      if (chapter.isExternal) {
+        const badge = document.createElement("span");
+        badge.style.fontSize = "0.75rem";
+        badge.style.color = "#e63946";
+        badge.style.marginLeft = "8px";
+        badge.textContent = "(Official External ↗)";
+        heading.appendChild(badge);
+      }
+
+      card.appendChild(heading);
+      card.addEventListener("click", () => {
+        openChapter(mangaId, chapter.chapter_number, chapter.externalUrl || null);
+      });
+      fragment.appendChild(card);
     });
+
+    chapterList.appendChild(fragment);
   } catch (err) {
     console.error("Failed to load manga details:", err);
-    const chapterList = document.getElementById("chapter-list");
+    if (titleEl && titleEl.textContent === "Loading...") {
+      titleEl.textContent = "Unable to Load Manga";
+    }
     if (chapterList) {
       chapterList.innerHTML = `<p style="color:#e63946; padding:1rem 0;">Temporarily unable to load chapters. Please refresh in a moment.</p>`;
     }
@@ -138,68 +208,102 @@ async function loadMangaDetails() {
 // 3. BUTTON ACTIONS (READ & SAVE)
 // ======================================
 
-document.getElementById("read-btn").addEventListener("click", () => {
-  if (!firstReadableChapter) {
-    showToast("No readable chapters hosted directly—check official links below");
-    return;
-  }
-  window.location.href = `/reader.html?id=${mangaId}&chapter=${encodeURIComponent(firstReadableChapter)}`;
-});
+const readBtn = document.getElementById("read-btn");
+if (readBtn) {
+  readBtn.addEventListener("click", () => {
+    if (!mangaId) {
+      showToast("No manga selected");
+      return;
+    }
+    if (!firstReadableChapter) {
+      showToast("No readable chapters hosted directly—check official links below");
+      return;
+    }
+    window.location.href = `/reader.html?id=${encodeURIComponent(mangaId)}&chapter=${encodeURIComponent(firstReadableChapter)}`;
+  });
+}
 
-document.getElementById("save-btn").addEventListener("click", async () => {
-  if (!window.Clerk || !Clerk.isSignedIn || !Clerk.session) {
-    showToast("Please login first to save manga");
-    if (window.Clerk) Clerk.openSignIn();
-    return;
-  }
+const saveBtn = document.getElementById("save-btn");
+if (saveBtn) {
+  saveBtn.addEventListener("click", async () => {
+    if (!mangaId) {
+      showToast("No manga selected");
+      return;
+    }
+    if (!window.Clerk || !Clerk.isSignedIn || !Clerk.session) {
+      showToast("Please login first to save manga");
+      if (window.Clerk) Clerk.openSignIn();
+      return;
+    }
 
-  const manga = {
-    slug: mangaId,
-    title: document.getElementById("manga-title").textContent,
-    cover_image: document.getElementById("manga-image").src
-  };
+    const manga = {
+      slug: mangaId,
+      title: document.getElementById("manga-title")?.textContent || "Untitled",
+      cover_image: document.getElementById("manga-image")?.getAttribute("src") || ""
+    };
 
-  try {
-    const token = await Clerk.session.getToken();
+    try {
+      const token = await Clerk.session.getToken();
 
-    const res = await fetch("/save-manga", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${token}`
-      },
-      body: JSON.stringify(manga)
-    });
+      const res = await fetch("/save-manga", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify(manga)
+      });
 
-    const data = await res.json();
-    showToast(data.message || "Saved!");
-  } catch (err) {
-    console.error(err);
-    showToast("Something went wrong");
-  }
-});
+      const contentType = res.headers.get("content-type") || "";
+      const data = contentType.includes("application/json") ? await res.json() : {};
+      if (!res.ok) {
+        showToast(data.message || "Failed to save manga");
+        return;
+      }
+      showToast(data.message || "Saved!");
+    } catch (err) {
+      console.error(err);
+      showToast("Something went wrong");
+    }
+  });
+}
 
 // ======================================
 // 4. CLERK AUTHENTICATION
 // ======================================
+
+let userButtonMounted = false;
 
 function updateAuthUI() {
   const loginBtn = document.getElementById("login-btn");
   const userButton = document.getElementById("user-button");
 
   if (window.Clerk && Clerk.isSignedIn) {
-    loginBtn.style.display = "none";
-    userButton.style.display = "inline-flex";
-    Clerk.mountUserButton(userButton);
+    if (loginBtn) loginBtn.style.display = "none";
+    if (userButton) {
+      userButton.style.display = "inline-flex";
+      if (!userButtonMounted) {
+        Clerk.mountUserButton(userButton);
+        userButtonMounted = true;
+      }
+    }
   } else {
-    if (window.Clerk) Clerk.unmountUserButton(userButton);
-    userButton.style.display = "none";
-    loginBtn.style.display = "inline-block";
-    loginBtn.onclick = () => Clerk.openSignIn();
+    if (window.Clerk && userButton && userButtonMounted) {
+      Clerk.unmountUserButton(userButton);
+      userButtonMounted = false;
+    }
+    if (userButton) userButton.style.display = "none";
+    if (loginBtn) {
+      loginBtn.style.display = "inline-block";
+      loginBtn.onclick = () => {
+        if (window.Clerk) Clerk.openSignIn();
+      };
+    }
   }
 }
 
 window.addEventListener("load", async () => {
+  if (!window.Clerk) return;
   try {
     await Clerk.load({
       ui: {
@@ -230,63 +334,65 @@ window.addEventListener("load", async () => {
 // 5. GSAP NAVBAR LOGO ANIMATION & GLOW
 // ======================================
 
-const mm = gsap.matchMedia();
+if (window.gsap) {
+  const mm = gsap.matchMedia();
 
-mm.add("(prefers-reduced-motion: no-preference)", () => {
-  const titleNav = document.getElementById("titlenav");
+  mm.add("(prefers-reduced-motion: no-preference)", () => {
+    const titleNav = document.getElementById("titlenav");
 
-  if (titleNav) {
-    const text = titleNav.textContent.trim();
-    titleNav.innerHTML = text
-      .split("")
-      .map(char => (char === " " ? " " : `<span class="logo-letter">${char}</span>`))
-      .join("");
+    if (titleNav) {
+      const text = titleNav.textContent.trim();
+      titleNav.innerHTML = text
+        .split("")
+        .map(char => (char === " " ? " " : `<span class="logo-letter">${escapeHtml(char)}</span>`))
+        .join("");
 
-    const letters = titleNav.querySelectorAll(".logo-letter");
+      const letters = titleNav.querySelectorAll(".logo-letter");
 
-    gsap.fromTo(
-      letters,
-      { y: -15, opacity: 0 },
-      {
-        y: 0,
-        opacity: 1,
-        duration: 0.6,
-        stagger: 0.04,
-        ease: "back.out(1.7)"
-      }
-    );
+      gsap.fromTo(
+        letters,
+        { y: -15, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.6,
+          stagger: 0.04,
+          ease: "back.out(1.7)"
+        }
+      );
 
-    gsap.to(titleNav, {
-      textShadow: "0 0 14px rgba(230, 57, 70, 0.9), 0 0 26px rgba(255, 255, 255, 0.45)",
-      duration: 1.8,
-      repeat: -1,
-      yoyo: true,
-      ease: "sine.inOut"
-    });
-
-    titleNav.addEventListener("mouseenter", () => {
-      gsap.to(letters, {
-        y: -4,
-        color: "#e63946",
-        textShadow: "0 0 16px rgba(230, 57, 70, 1)",
-        duration: 0.25,
-        stagger: 0.025,
-        ease: "power2.out"
+      gsap.to(titleNav, {
+        textShadow: "0 0 14px rgba(230, 57, 70, 0.9), 0 0 26px rgba(255, 255, 255, 0.45)",
+        duration: 1.8,
+        repeat: -1,
+        yoyo: true,
+        ease: "sine.inOut"
       });
-    });
 
-    titleNav.addEventListener("mouseleave", () => {
-      gsap.to(letters, {
-        y: 0,
-        color: "#ffffff",
-        textShadow: "none",
-        duration: 0.3,
-        stagger: 0.02,
-        ease: "power2.out"
+      titleNav.addEventListener("mouseenter", () => {
+        gsap.to(letters, {
+          y: -4,
+          color: "#e63946",
+          textShadow: "0 0 16px rgba(230, 57, 70, 1)",
+          duration: 0.25,
+          stagger: 0.025,
+          ease: "power2.out"
+        });
       });
-    });
-  }
-});
+
+      titleNav.addEventListener("mouseleave", () => {
+        gsap.to(letters, {
+          y: 0,
+          color: "#ffffff",
+          textShadow: "none",
+          duration: 0.3,
+          stagger: 0.02,
+          ease: "power2.out"
+        });
+      });
+    }
+  });
+}
 
 // Initialize page data
 loadViews();

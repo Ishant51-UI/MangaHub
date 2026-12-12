@@ -16,12 +16,25 @@ main {
     color: #fff;
 }
 
-/* SECTION TITLES */
-.section-title {
-    font-size: 1.2rem;
-    margin-bottom: 1rem;
+/* SECTION LAYOUT & TITLES */
+.manga-section {
+    margin: 2.5rem 0;
+}
+
+.section-title,
+.trending-section h2 {
+    font-size: 1.25rem;
+    margin: 0 0 1rem 0;
     color: #fff;
     font-weight: 700;
+    letter-spacing: 0.5px;
+    text-align: left;
+}
+
+@media (max-width: 768px) {
+    main {
+        padding: 1.25rem 1rem;
+    }
 }
 .toast {
   position: fixed;

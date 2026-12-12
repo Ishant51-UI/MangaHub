@@ -142,7 +142,7 @@ body.reader-body {
 .tap-zones {
   display: none;
   position: fixed;
-  inset: 95px 0 36px 0;
+  inset: 155px 0 36px 0;
   z-index: 450;
   pointer-events: none;
 }

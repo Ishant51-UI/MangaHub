@@ -6,6 +6,7 @@ require("dotenv").config();
 
 const express = require("express");
 const path = require("path");
+const net = require("net");
 const mysql = require("mysql2/promise");
 const { clerkMiddleware, getAuth } = require("@clerk/express");
 
@@ -17,8 +18,193 @@ const MANGADEX_HEADERS = {
   "User-Agent": "MangaHubApp/1.0 (https://mangahub-1iof.onrender.com)"
 };
 
+const MANGA_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+const UPSTREAM_TIMEOUT_MS = 12000;
+
 // ======================================
-// 2. TIDB CLOUD MYSQL POOL & TABLES
+// 2. BOUNDED TTL CACHE & HELPERS
+// ======================================
+
+class BoundedTTLCache {
+  constructor(ttlMs, maxEntries = 200) {
+    this.ttlMs = ttlMs;
+    this.maxEntries = maxEntries;
+    this.store = new Map();
+  }
+
+  get(key) {
+    const entry = this.store.get(key);
+    if (!entry) return null;
+    if (Date.now() > entry.expiresAt) {
+      this.store.delete(key);
+      return null;
+    }
+    // Refresh insertion order for basic LRU behavior
+    this.store.delete(key);
+    this.store.set(key, entry);
+    return entry.value;
+  }
+
+  set(key, value) {
+    const now = Date.now();
+    if (this.store.has(key)) {
+      this.store.delete(key);
+    } else if (this.store.size >= this.maxEntries) {
+      for (const [k, entry] of this.store) {
+        if (now > entry.expiresAt) {
+          this.store.delete(k);
+        }
+      }
+      while (this.store.size >= this.maxEntries) {
+        const oldestKey = this.store.keys().next().value;
+        this.store.delete(oldestKey);
+      }
+    }
+    this.store.set(key, { value, expiresAt: now + this.ttlMs });
+  }
+}
+
+const apiCache = new BoundedTTLCache(5 * 60 * 1000, 200);
+const colorCache = new BoundedTTLCache(15 * 60 * 1000, 150);
+const rawImageCache = new BoundedTTLCache(5 * 60 * 1000, 50);
+const allowedImageOrigins = new BoundedTTLCache(60 * 60 * 1000, 150);
+
+function extractEnglishText(obj, fallback = "") {
+  if (!obj) return fallback;
+  return obj.en || obj["ja-ro"] || Object.values(obj)[0] || fallback;
+}
+
+function isValidMangaId(id) {
+  return typeof id === "string" && MANGA_ID_REGEX.test(id);
+}
+
+function isPrivateIpOrHost(hostname) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    return true;
+  }
+
+  const ipVersion = net.isIP(host);
+  if (ipVersion === 4) {
+    const parts = host.split(".").map(Number);
+    const [a, b] = parts;
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      a >= 224
+    ) {
+      return true;
+    }
+  } else if (ipVersion === 6) {
+    if (
+      host === "::" ||
+      host === "::1" ||
+      host.startsWith("fc") ||
+      host.startsWith("fd") ||
+      host.startsWith("fe80:") ||
+      host.startsWith("::ffff:")
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isAllowedImageUrl(rawUrl) {
+  if (typeof rawUrl !== "string" || rawUrl.length > 2048) return false;
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol !== "https:") return false;
+  if (parsed.username || parsed.password) return false;
+
+  const host = parsed.hostname.toLowerCase();
+  if (isPrivateIpOrHost(host)) return false;
+
+  if (
+    host === "uploads.mangadex.org" ||
+    host.endsWith(".mangadex.org") ||
+    host.endsWith(".mangadex.network") ||
+    allowedImageOrigins.get(parsed.origin) === true
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function isSafeCoverInput(value) {
+  if (!value) return true;
+  if (typeof value !== "string" || value.length > 2048) return false;
+  if (value.startsWith("/api/proxy-image?")) {
+    try {
+      const parsed = new URL(value, "http://localhost");
+      return isAllowedImageUrl(parsed.searchParams.get("url"));
+    } catch {
+      return false;
+    }
+  }
+  if (value.startsWith("/uploads/")) return true;
+  return isAllowedImageUrl(value);
+}
+
+function compareChapters(a, b) {
+  const numA = Number.parseFloat(a.chapter);
+  const numB = Number.parseFloat(b.chapter);
+  const validA = Number.isFinite(numA);
+  const validB = Number.isFinite(numB);
+  if (validA && validB && numA !== numB) return numA - numB;
+  if (validA && !validB) return -1;
+  if (!validA && validB) return 1;
+  return String(a.chapter).localeCompare(String(b.chapter));
+}
+
+function createRateLimiter({ windowMs, max }) {
+  const hits = new Map();
+  return (req, res, next) => {
+    const key = req.ip || req.socket?.remoteAddress || "unknown";
+    const now = Date.now();
+    let entry = hits.get(key);
+
+    if (!entry || now > entry.resetAt) {
+      if (hits.size > 2000) {
+        for (const [k, v] of hits) {
+          if (now > v.resetAt) hits.delete(k);
+        }
+      }
+      entry = { count: 0, resetAt: now + windowMs };
+      hits.set(key, entry);
+    }
+
+    entry.count += 1;
+    if (entry.count > max) {
+      return res.status(429).json({ message: "Too many requests. Please slow down." });
+    }
+    return next();
+  };
+}
+
+const proxyLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 180 });
+const writeLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 60 });
+const colorizeLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 30 });
+
+// ======================================
+// 3. TIDB CLOUD MYSQL POOL & TABLES
 // ======================================
 
 const dbUrl = process.env.MYSQL_URL || process.env.DATABASE_URL;
@@ -30,7 +216,7 @@ const pool = dbUrl
       waitForConnections: true,
       connectionLimit: 10
     })
-  :mysql.createPool({
+  : mysql.createPool({
       host: process.env.MYSQLHOST || process.env.DB_HOST,
       port: Number(process.env.MYSQLPORT || process.env.DB_PORT || 4000),
       user: process.env.MYSQLUSER || process.env.DB_USER,
@@ -60,6 +246,14 @@ async function initDatabase() {
         UNIQUE KEY unique_user_manga (user_id, slug)
       )
     `);
+
+    const [cols] = await pool.query("SHOW COLUMNS FROM watchlist LIKE 'created_at'");
+    if (cols.length === 0) {
+      await pool.query(
+        "ALTER TABLE watchlist ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"
+      );
+    }
+
     console.log("TiDB Cloud tables verified (manga_views, watchlist)");
   } catch (err) {
     console.error("TiDB Cloud initialization error:", err.code, err.message);
@@ -68,37 +262,20 @@ async function initDatabase() {
 
 initDatabase();
 
-// API response cache (prevents MangaDex rate-limiting)
-const apiCache = new Map();
-const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
-
-function getCached(key) {
-  const entry = apiCache.get(key);
-  if (!entry) return null;
-  if (Date.now() > entry.expiresAt) {
-    apiCache.delete(key);
-    return null;
-  }
-  return entry.data;
-}
-
-function setCache(key, data) {
-  apiCache.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS });
-}
-
-function extractEnglishText(obj, fallback = "") {
-  if (!obj) return fallback;
-  return obj.en || obj["ja-ro"] || Object.values(obj)[0] || fallback;
-}
-
-
 // ======================================
-// 3. MIDDLEWARE (Static files BEFORE Clerk)
+// 4. SECURITY HEADERS & MIDDLEWARE
 // ======================================
+
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  next();
+});
 
 app.use(express.static(path.join(__dirname, "public")));
-app.use(express.urlencoded({ extended: true }));
-app.use(express.json());
+app.use(express.urlencoded({ extended: true, limit: "64kb" }));
+app.use(express.json({ limit: "64kb" }));
 app.use(
   clerkMiddleware({
     publishableKey: process.env.CLERK_PUBLISHABLE_KEY,
@@ -106,39 +283,76 @@ app.use(
   })
 );
 
-
 // ======================================
-// 4. IMAGE PROXY (Bypasses MangaDex Hotlink Block)
+// 5. IMAGE PROXY (Allowlisted MangaDex Hosts)
 // ======================================
 
-app.get("/api/proxy-image", async (req, res) => {
+async function fetchValidatedImageBuffer(imageUrl) {
+  if (!isAllowedImageUrl(imageUrl)) {
+    const err = new Error("Image URL not allowed");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const response = await fetch(imageUrl, {
+    headers: MANGADEX_HEADERS,
+    redirect: "error",
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
+  });
+
+  if (!response.ok) {
+    const err = new Error(`Failed to fetch image (${response.status})`);
+    err.statusCode = response.status >= 400 && response.status < 600 ? response.status : 502;
+    throw err;
+  }
+
+  const contentType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (!contentType.startsWith("image/") || contentType === "image/svg+xml") {
+    const err = new Error("Unsupported upstream content type");
+    err.statusCode = 415;
+    throw err;
+  }
+
+  const contentLength = Number(response.headers.get("content-length") || 0);
+  if (contentLength > MAX_IMAGE_BYTES) {
+    const err = new Error("Image exceeds maximum allowed size");
+    err.statusCode = 413;
+    throw err;
+  }
+
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (buffer.length > MAX_IMAGE_BYTES) {
+    const err = new Error("Image exceeds maximum allowed size");
+    err.statusCode = 413;
+    throw err;
+  }
+
+  return { buffer, contentType };
+}
+
+app.get("/api/proxy-image", proxyLimiter, async (req, res) => {
   const imageUrl = req.query.url;
 
-  if (!imageUrl || !imageUrl.startsWith("https://")) {
-    return res.status(400).send("Invalid image URL");
+  if (!isAllowedImageUrl(imageUrl)) {
+    return res.status(400).send("Invalid or disallowed image URL");
   }
 
   try {
-    const response = await fetch(imageUrl, { headers: MANGADEX_HEADERS });
-    if (!response.ok) {
-      return res.status(response.status).send("Failed to fetch image");
-    }
-
-    const contentType = response.headers.get("content-type") || "image/jpeg";
-    const buffer = Buffer.from(await response.arrayBuffer());
-
+    const { buffer, contentType } = await fetchValidatedImageBuffer(imageUrl);
     res.set("Content-Type", contentType);
     res.set("Cache-Control", "public, max-age=86400");
     res.send(buffer);
   } catch (err) {
-    console.error("Image proxy error:", err);
-    res.status(500).send("Image proxy failed");
+    const status = err.statusCode || 502;
+    if (status >= 500) {
+      console.error("Image proxy error:", err.message);
+    }
+    res.status(status).send(status === 400 ? "Invalid image URL" : "Image proxy failed");
   }
 });
 
-
 // ======================================
-// 5. PERSISTENT VIEW COUNTER ROUTES (TiDB)
+// 6. PERSISTENT VIEW COUNTER ROUTES (TiDB)
 // ======================================
 
 async function incrementMangaView(mangaId) {
@@ -155,19 +369,26 @@ async function incrementMangaView(mangaId) {
   return rows[0]?.views || 1;
 }
 
-app.post("/views/:id/increment", async (req, res) => {
+app.post("/views/:id/increment", writeLimiter, async (req, res) => {
+  const mangaId = req.params.id;
+  if (!isValidMangaId(mangaId)) {
+    return res.status(400).json({ success: false, message: "Invalid manga ID" });
+  }
+
   try {
-    const views = await incrementMangaView(req.params.id);
+    const views = await incrementMangaView(mangaId);
     res.json({ success: true, views });
   } catch (err) {
     console.error("POST /views/increment error:", err.code, err.message);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ success: false, message: "Failed to update views" });
   }
 });
 
-app.post("/increment-view", async (req, res) => {
-  const { mangaId } = req.body;
-  if (!mangaId) return res.status(400).json({ success: false });
+app.post("/increment-view", writeLimiter, async (req, res) => {
+  const { mangaId } = req.body || {};
+  if (!isValidMangaId(mangaId)) {
+    return res.status(400).json({ success: false, message: "Invalid manga ID" });
+  }
 
   try {
     const views = await incrementMangaView(mangaId);
@@ -179,10 +400,15 @@ app.post("/increment-view", async (req, res) => {
 });
 
 app.get("/views/:id", async (req, res) => {
+  const mangaId = req.params.id;
+  if (!isValidMangaId(mangaId)) {
+    return res.status(400).json({ views: 0 });
+  }
+
   try {
     const [rows] = await pool.query(
       "SELECT views FROM manga_views WHERE manga_id = ?",
-      [req.params.id]
+      [mangaId]
     );
     res.json({ views: rows.length > 0 ? rows[0].views : 0 });
   } catch (err) {
@@ -191,17 +417,17 @@ app.get("/views/:id", async (req, res) => {
   }
 });
 
-
 // ======================================
-// 6. MANGADEX CATALOG, DETAILS & CHAPTER ROUTES
+// 7. MANGADEX CATALOG, DETAILS & CHAPTER ROUTES
 // ======================================
 
 app.get("/api/manga", async (req, res) => {
-  const search = (req.query.q || "").trim();
-  const limit = Math.min(parseInt(req.query.limit, 10) || 12, 24);
+  const search = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 120) : "";
+  const parsedLimit = Number.parseInt(req.query.limit, 10);
+  const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 24) : 12;
   const cacheKey = `list:${search}:${limit}`;
 
-  const cached = getCached(cacheKey);
+  const cached = apiCache.get(cacheKey);
   if (cached) return res.json(cached);
 
   try {
@@ -219,11 +445,17 @@ app.get("/api/manga", async (req, res) => {
       url.searchParams.set("order[followedCount]", "desc");
     }
 
-    const response = await fetch(url, { headers: MANGADEX_HEADERS });
-    const json = await response.json();
+    const response = await fetch(url, {
+      headers: MANGADEX_HEADERS,
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
+    });
+    if (!response.ok) {
+      return res.status(502).json({ message: "Upstream MangaDex catalog unavailable" });
+    }
 
+    const json = await response.json();
     const list = (json.data || []).map(item => {
-      const coverRel = item.relationships.find(r => r.type === "cover_art");
+      const coverRel = (item.relationships || []).find(r => r.type === "cover_art");
       const fileName = coverRel?.attributes?.fileName;
       const rawCover = fileName
         ? `https://uploads.mangadex.org/covers/${item.id}/${fileName}.512.jpg`
@@ -232,113 +464,164 @@ app.get("/api/manga", async (req, res) => {
       return {
         id: item.id,
         slug: item.id,
-        title: extractEnglishText(item.attributes.title, "Untitled"),
-        description: extractEnglishText(item.attributes.description, "No description available."),
-        cover_image: rawCover ? `/api/proxy-image?url=${encodeURIComponent(rawCover)}` : "/images/cover3.jpg"
+        title: extractEnglishText(item.attributes?.title, "Untitled"),
+        description: extractEnglishText(item.attributes?.description, "No description available."),
+        cover_image: rawCover ? `/api/proxy-image?url=${encodeURIComponent(rawCover)}` : ""
       };
     });
 
-    setCache(cacheKey, list);
+    apiCache.set(cacheKey, list);
     res.json(list);
   } catch (err) {
-    console.error("MangaDex list error:", err);
-    res.status(500).json({ message: "Failed to load manga list" });
+    console.error("MangaDex list error:", err.message);
+    res.status(502).json({ message: "Failed to load manga list" });
   }
 });
 
+async function fetchMangaFeedChapters(mangaId) {
+  const limit = 100;
+  const maxPages = 5;
+  const allChapters = [];
+
+  for (let page = 0; page < maxPages; page++) {
+    const offset = page * limit;
+    const feedUrl =
+      `${MANGADEX_API}/manga/${encodeURIComponent(mangaId)}/feed` +
+      `?translatedLanguage[]=en&order[chapter]=asc&limit=${limit}&offset=${offset}`;
+
+    const feedRes = await fetch(feedUrl, {
+      headers: MANGADEX_HEADERS,
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
+    });
+
+    if (!feedRes.ok) {
+      if (page === 0) {
+        const err = new Error(`Failed to fetch chapter feed (${feedRes.status})`);
+        err.statusCode = 502;
+        throw err;
+      }
+      break;
+    }
+
+    const feedJson = await feedRes.json();
+    const batch = Array.isArray(feedJson.data) ? feedJson.data : [];
+    allChapters.push(...batch);
+
+    const total = typeof feedJson.total === "number" ? feedJson.total : batch.length;
+    if (batch.length < limit || offset + batch.length >= total) {
+      break;
+    }
+  }
+
+  return allChapters;
+}
+
+async function fetchMangaDetail(mangaId) {
+  const cacheKey = `detail:${mangaId}`;
+  const cached = apiCache.get(cacheKey);
+  if (cached) return cached;
+
+  const [mangaRes, feedChapters] = await Promise.all([
+    fetch(`${MANGADEX_API}/manga/${encodeURIComponent(mangaId)}?includes[]=cover_art`, {
+      headers: MANGADEX_HEADERS,
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
+    }),
+    fetchMangaFeedChapters(mangaId)
+  ]);
+
+  if (!mangaRes.ok) {
+    const err = new Error("Manga not found");
+    err.statusCode = mangaRes.status === 404 ? 404 : 502;
+    throw err;
+  }
+
+  const mangaJson = await mangaRes.json();
+  const item = mangaJson.data;
+  if (!item) {
+    const err = new Error("Manga not found");
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const coverRel = (item.relationships || []).find(r => r.type === "cover_art");
+  const fileName = coverRel?.attributes?.fileName;
+  const rawCover = fileName
+    ? `https://uploads.mangadex.org/covers/${item.id}/${fileName}.512.jpg`
+    : "";
+
+  const tags = (item.attributes?.tags || [])
+    .filter(tag => ["genre", "theme", "format"].includes(tag.attributes?.group))
+    .map(tag => ({
+      name: extractEnglishText(tag.attributes?.name, ""),
+      group: tag.attributes?.group
+    }))
+    .filter(t => t.name);
+
+  const manga = {
+    id: item.id,
+    slug: item.id,
+    title: extractEnglishText(item.attributes?.title, "Untitled"),
+    description: extractEnglishText(item.attributes?.description, "No description available."),
+    cover_image: rawCover ? `/api/proxy-image?url=${encodeURIComponent(rawCover)}` : "",
+    status: item.attributes?.status || "unknown",
+    year: item.attributes?.year || null,
+    tags
+  };
+
+  const chapterMap = new Map();
+
+  for (const ch of feedChapters) {
+    const chNum = ch.attributes?.chapter || "0";
+    const isExternal = Boolean(ch.attributes?.externalUrl) || ch.attributes?.pages === 0;
+    const existing = chapterMap.get(chNum);
+
+    if (!existing || (existing.isExternal && !isExternal)) {
+      chapterMap.set(chNum, {
+        id: ch.id,
+        chapter: chNum,
+        chapter_number: chNum,
+        title: ch.attributes?.title || `Chapter ${chNum}`,
+        isExternal,
+        externalUrl: ch.attributes?.externalUrl || null
+      });
+    }
+  }
+
+  const chapters = Array.from(chapterMap.values()).sort(compareChapters);
+  const payload = { manga, chapters };
+
+  apiCache.set(cacheKey, payload);
+  return payload;
+}
+
 app.get("/api/manga/:id", async (req, res) => {
   const mangaId = req.params.id;
-  const cacheKey = `detail:${mangaId}`;
-
-  const cached = getCached(cacheKey);
-  if (cached) return res.json(cached);
+  if (!isValidMangaId(mangaId)) {
+    return res.status(400).json({ message: "Invalid manga ID" });
+  }
 
   try {
-    const [mangaRes, feedRes] = await Promise.all([
-      fetch(`${MANGADEX_API}/manga/${mangaId}?includes[]=cover_art`, { headers: MANGADEX_HEADERS }),
-      fetch(
-        `${MANGADEX_API}/manga/${mangaId}/feed?translatedLanguage[]=en&order[chapter]=asc&limit=100`,
-        { headers: MANGADEX_HEADERS }
-      )
-    ]);
-
-    if (!mangaRes.ok) {
-      return res.status(404).json({ message: "Manga not found" });
-    }
-
-    const mangaJson = await mangaRes.json();
-    const feedJson = await feedRes.json();
-
-    const item = mangaJson.data;
-    const coverRel = item.relationships.find(r => r.type === "cover_art");
-    const fileName = coverRel?.attributes?.fileName;
-    const rawCover = fileName
-      ? `https://uploads.mangadex.org/covers/${item.id}/${fileName}.512.jpg`
-      : "";
-
-    const tags = (item.attributes.tags || [])
-      .filter(tag => ["genre", "theme", "format"].includes(tag.attributes?.group))
-      .map(tag => ({
-        name: extractEnglishText(tag.attributes.name, ""),
-        group: tag.attributes.group
-      }))
-      .filter(t => t.name);
-
-    const manga = {
-      id: item.id,
-      slug: item.id,
-      title: extractEnglishText(item.attributes.title, "Untitled"),
-      description: extractEnglishText(item.attributes.description, "No description available."),
-      cover_image: rawCover ? `/api/proxy-image?url=${encodeURIComponent(rawCover)}` : "",
-      status: item.attributes.status || "unknown",
-      year: item.attributes.year || null,
-      tags
-    };
-
-    const chapterMap = new Map();
-
-    for (const ch of feedJson.data || []) {
-      const chNum = ch.attributes.chapter || "0";
-      const isExternal = Boolean(ch.attributes.externalUrl) || ch.attributes.pages === 0;
-      const existing = chapterMap.get(chNum);
-
-      if (!existing || (existing.isExternal && !isExternal)) {
-        chapterMap.set(chNum, {
-          id: ch.id,
-          chapter: chNum,
-          chapter_number: chNum,
-          title: ch.attributes.title || `Chapter ${chNum}`,
-          isExternal,
-          externalUrl: ch.attributes.externalUrl || null
-        });
-      }
-    }
-
-    const chapters = Array.from(chapterMap.values());
-    const payload = { manga, chapters };
-
-    setCache(cacheKey, payload);
+    const payload = await fetchMangaDetail(mangaId);
     res.json(payload);
   } catch (err) {
-    console.error("MangaDex detail error:", err);
-    res.status(500).json({ message: "Failed to load manga details" });
+    const status = err.statusCode || 502;
+    if (status >= 500) console.error("MangaDex detail error:", err.message);
+    res.status(status).json({ message: status === 404 ? "Manga not found" : "Failed to load manga details" });
   }
 });
 
 app.get("/api/manga/:id/chapter/:chapterNumber", async (req, res) => {
   const { id: mangaId, chapterNumber } = req.params;
-  const cacheKey = `pages:${mangaId}:${chapterNumber}`;
+  if (!isValidMangaId(mangaId)) {
+    return res.status(400).json({ message: "Invalid manga ID" });
+  }
 
-  const cached = getCached(cacheKey);
+  const cacheKey = `pages:${mangaId}:${chapterNumber}`;
+  const cached = apiCache.get(cacheKey);
   if (cached) return res.json(cached);
 
   try {
-    let detail = getCached(`detail:${mangaId}`);
-    if (!detail) {
-      const detailRes = await fetch(`http://localhost:${port}/api/manga/${mangaId}`);
-      detail = await detailRes.json();
-    }
-
+    const detail = await fetchMangaDetail(mangaId);
     const targetChapter = (detail.chapters || []).find(
       ch => String(ch.chapter_number) === String(chapterNumber)
     );
@@ -347,17 +630,46 @@ app.get("/api/manga/:id/chapter/:chapterNumber", async (req, res) => {
       return res.status(404).json({ message: "Chapter not found" });
     }
 
-    const atHomeRes = await fetch(`${MANGADEX_API}/at-home/server/${targetChapter.id}`, {
-      headers: MANGADEX_HEADERS
-    });
-    const atHomeJson = await atHomeRes.json();
+    const atHomeRes = await fetch(
+      `${MANGADEX_API}/at-home/server/${encodeURIComponent(targetChapter.id)}`,
+      {
+        headers: MANGADEX_HEADERS,
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
+      }
+    );
 
+    if (!atHomeRes.ok) {
+      return res.status(502).json({ message: "Failed to reach MangaDex image server" });
+    }
+
+    const atHomeJson = await atHomeRes.json();
     const baseUrl = atHomeJson.baseUrl;
     const hash = atHomeJson.chapter?.hash;
-    const files = atHomeJson.chapter?.dataSaver || atHomeJson.chapter?.data || [];
+    const dataSaverFiles = Array.isArray(atHomeJson.chapter?.dataSaver)
+      ? atHomeJson.chapter.dataSaver
+      : [];
+    const fullDataFiles = Array.isArray(atHomeJson.chapter?.data)
+      ? atHomeJson.chapter.data
+      : [];
+    const useDataSaver = dataSaverFiles.length > 0;
+    const files = useDataSaver ? dataSaverFiles : fullDataFiles;
+    const qualityFolder = useDataSaver ? "data-saver" : "data";
+
+    if (!baseUrl || !hash) {
+      return res.status(502).json({ message: "Invalid MangaDex server response" });
+    }
+
+    try {
+      const parsedBase = new URL(baseUrl);
+      if (parsedBase.protocol === "https:" && !isPrivateIpOrHost(parsedBase.hostname)) {
+        allowedImageOrigins.set(parsedBase.origin, true);
+      }
+    } catch {
+      return res.status(502).json({ message: "Invalid MangaDex image server URL" });
+    }
 
     const pages = files.map((file, idx) => {
-      const rawPageUrl = `${baseUrl}/data-saver/${hash}/${file}`;
+      const rawPageUrl = `${baseUrl}/${qualityFolder}/${hash}/${file}`;
       return {
         page_number: idx + 1,
         image_path: `/api/proxy-image?url=${encodeURIComponent(rawPageUrl)}`
@@ -370,16 +682,17 @@ app.get("/api/manga/:id/chapter/:chapterNumber", async (req, res) => {
       pages
     };
 
-    setCache(cacheKey, payload);
+    apiCache.set(cacheKey, payload);
     res.json(payload);
   } catch (err) {
-    console.error("MangaDex chapter pages error:", err);
-    res.status(500).json({ message: "Failed to load chapter pages" });
+    const status = err.statusCode || 502;
+    if (status >= 500) console.error("MangaDex chapter pages error:", err.message);
+    res.status(status).json({ message: status === 404 ? "Chapter not found" : "Failed to load chapter pages" });
   }
 });
 
 // ======================================
-// 7. AI MANGA PAGE COLORIZATION (GRADIO)
+// 8. AI MANGA PAGE COLORIZATION (GRADIO)
 // ======================================
 
 let sharp = null;
@@ -389,11 +702,6 @@ try {
   sharp = null;
 }
 
-const colorCache = new Map();
-const rawImageCache = new Map();
-const COLOR_CACHE_TTL = 15 * 60 * 1000;
-const RAW_CACHE_TTL = 5 * 60 * 1000;
-
 let workingSpaceId = null;
 let cachedGradioClient = null;
 let cachedEndpointInfo = null;
@@ -401,11 +709,9 @@ let connectPromise = null;
 let gradioQueue = Promise.resolve();
 
 const CANDIDATE_SPACES = [
-  process.env.HF_COLORIZER_SPACE,
-  "sharky172/manga-light-colorizer"
-].filter(Boolean);
+  ...new Set([process.env.HF_COLORIZER_SPACE, "sharky172/manga-light-colorizer"].filter(Boolean))
+];
 
-// Serialize Gradio Space calls so public Spaces with concurrency_limit=1 don't reject bursts
 function enqueueGradioJob(fn) {
   const next = gradioQueue.then(() => fn());
   gradioQueue = next.catch(() => {});
@@ -480,7 +786,7 @@ app.get("/api/colorizer-warmup", async (req, res) => {
   res.json({ warming: true });
   if (cachedGradioClient || connectPromise) return;
 
-  const spaceId = [...new Set(CANDIDATE_SPACES)][0];
+  const spaceId = CANDIDATE_SPACES[0];
   if (!spaceId) return;
 
   connectToSpace(spaceId)
@@ -490,27 +796,24 @@ app.get("/api/colorizer-warmup", async (req, res) => {
 
 async function fetchRawMangaImageBlob(imageUrl) {
   const cachedRaw = rawImageCache.get(imageUrl);
-  if (cachedRaw && Date.now() - cachedRaw.ts < RAW_CACHE_TTL) {
+  if (cachedRaw) {
     return new Blob([cachedRaw.buffer], { type: cachedRaw.contentType });
   }
 
   let directUrl = imageUrl;
-  if (imageUrl.startsWith("/api/proxy-image?url=")) {
-    directUrl = decodeURIComponent(imageUrl.split("url=")[1]);
-  } else if (!imageUrl.startsWith("http")) {
-    directUrl = `http://localhost:${port}${imageUrl}`;
+  if (typeof imageUrl === "string" && imageUrl.startsWith("/api/proxy-image")) {
+    let parsedProxy;
+    try {
+      parsedProxy = new URL(imageUrl, "http://localhost");
+    } catch {
+      const err = new Error("Invalid proxy image URL");
+      err.statusCode = 400;
+      throw err;
+    }
+    directUrl = parsedProxy.searchParams.get("url") || "";
   }
 
-  const imgRes = await fetch(directUrl, {
-    headers: MANGADEX_HEADERS,
-    signal: AbortSignal.timeout(12000)
-  });
-  if (!imgRes.ok) {
-    throw new Error(`Image fetch failed (${imgRes.status})`);
-  }
-
-  let buffer = Buffer.from(await imgRes.arrayBuffer());
-  let contentType = imgRes.headers.get("content-type") || "image/jpeg";
+  let { buffer, contentType } = await fetchValidatedImageBuffer(directUrl);
 
   if (sharp) {
     try {
@@ -524,65 +827,75 @@ async function fetchRawMangaImageBlob(imageUrl) {
     }
   }
 
-  rawImageCache.set(imageUrl, { buffer, contentType, ts: Date.now() });
+  rawImageCache.set(imageUrl, { buffer, contentType });
   return new Blob([buffer], { type: contentType });
 }
 
-app.post("/api/colorize-page", async (req, res) => {
+app.post("/api/colorize-page", colorizeLimiter, async (req, res) => {
   try {
-    const { imageUrl } = req.body;
-    if (!imageUrl) {
+    const { imageUrl } = req.body || {};
+    if (!imageUrl || typeof imageUrl !== "string") {
       return res.status(400).json({ error: "imageUrl is required" });
     }
 
     const cached = colorCache.get(imageUrl);
-    if (cached && Date.now() - cached.ts < COLOR_CACHE_TTL) {
-      return res.json({ coloredUrl: cached.url });
+    if (cached) {
+      return res.json({ coloredUrl: cached });
     }
 
     const imageBlob = await fetchRawMangaImageBlob(imageUrl);
     const { handle_file } = await import("@gradio/client");
 
-    const spaceId = workingSpaceId || [...new Set(CANDIDATE_SPACES)][0];
-    if (!spaceId) {
+    const spacesToTry = workingSpaceId
+      ? [workingSpaceId, ...CANDIDATE_SPACES.filter(s => s !== workingSpaceId)]
+      : [...CANDIDATE_SPACES];
+
+    if (spacesToTry.length === 0) {
       throw new Error("No colorizer Space configured");
     }
 
-    let result;
-    try {
-      result = await enqueueGradioJob(() =>
-        runColorizerOnSpace(spaceId, imageBlob, handle_file)
-      );
-    } catch (spaceErr) {
-      // Reset stale client once and retry once
-      workingSpaceId = null;
-      cachedGradioClient = null;
-      cachedEndpointInfo = null;
-      result = await enqueueGradioJob(() =>
-        runColorizerOnSpace(spaceId, imageBlob, handle_file)
-      );
+    let result = null;
+    let lastErr = null;
+
+    for (const spaceId of spacesToTry) {
+      try {
+        result = await enqueueGradioJob(() =>
+          runColorizerOnSpace(spaceId, imageBlob, handle_file)
+        );
+        break;
+      } catch (spaceErr) {
+        lastErr = spaceErr;
+        workingSpaceId = null;
+        cachedGradioClient = null;
+        cachedEndpointInfo = null;
+      }
+    }
+
+    if (!result) {
+      throw lastErr || new Error("Colorizer Spaces unavailable");
     }
 
     const output = Array.isArray(result?.data) ? result.data[0] : result?.data;
     const coloredUrl = typeof output === "string" ? output : output?.url;
 
-    if (!coloredUrl) {
-      throw new Error("Gradio Space returned no output image URL");
+    if (!coloredUrl || typeof coloredUrl !== "string" || !coloredUrl.startsWith("https://")) {
+      throw new Error("Gradio Space returned invalid output image URL");
     }
 
-    colorCache.set(imageUrl, { url: coloredUrl, ts: Date.now() });
+    colorCache.set(imageUrl, coloredUrl);
     res.json({ coloredUrl });
   } catch (err) {
+    const status = err.statusCode === 400 ? 400 : 502;
     console.error("Colorization failed:", err?.message || err);
-    res.status(502).json({ error: err?.message || "Colorization service busy or unavailable" });
+    res.status(status).json({ error: err?.message || "Colorization service busy or unavailable" });
   }
 });
 
 // ======================================
-// 8. PERSISTENT WATCHLIST ROUTES (TiDB + CLERK)
+// 9. PERSISTENT WATCHLIST ROUTES (TiDB + CLERK)
 // ======================================
 
-app.post("/save-manga", async (req, res) => {
+app.post("/save-manga", writeLimiter, async (req, res) => {
   const auth = getAuth(req);
 
   if (!auth.isAuthenticated || !auth.userId) {
@@ -592,18 +905,24 @@ app.post("/save-manga", async (req, res) => {
   }
 
   const userId = auth.userId;
-  const slug = req.body.slug || req.body.id;
-  const title = req.body.title || "Untitled";
-  const coverImage = req.body.cover_image || req.body.coverImage || "";
+  const rawSlug = req.body?.slug || req.body?.id;
+  const rawTitle = req.body?.title;
+  const rawCover = req.body?.cover_image || req.body?.coverImage || "";
 
-  if (!slug) {
+  if (!isValidMangaId(rawSlug)) {
     return res.status(400).json({ message: "Invalid manga identifier" });
   }
+
+  const title =
+    typeof rawTitle === "string" && rawTitle.trim()
+      ? rawTitle.trim().slice(0, 255)
+      : "Untitled";
+  const coverImage = isSafeCoverInput(rawCover) ? rawCover : "";
 
   try {
     const [existing] = await pool.query(
       "SELECT id FROM watchlist WHERE user_id = ? AND slug = ? LIMIT 1",
-      [userId, slug]
+      [userId, rawSlug]
     );
 
     if (existing.length > 0) {
@@ -613,7 +932,7 @@ app.post("/save-manga", async (req, res) => {
     await pool.query(
       `INSERT INTO watchlist (user_id, slug, title, cover_image)
        VALUES (?, ?, ?, ?)`,
-      [userId, slug, title, coverImage]
+      [userId, rawSlug, title, coverImage]
     );
 
     res.json({ message: "Manga added to your list" });
@@ -632,7 +951,7 @@ app.get("/watchlist-data", async (req, res) => {
 
   try {
     const [rows] = await pool.query(
-      "SELECT slug, title, cover_image FROM watchlist WHERE user_id = ? ORDER BY added_at DESC",
+      "SELECT slug, title, cover_image FROM watchlist WHERE user_id = ? ORDER BY created_at DESC, id DESC",
       [auth.userId]
     );
     res.json(rows);
@@ -642,17 +961,22 @@ app.get("/watchlist-data", async (req, res) => {
   }
 });
 
-app.delete("/remove-manga/:slug", async (req, res) => {
+app.delete("/remove-manga/:slug", writeLimiter, async (req, res) => {
   const auth = getAuth(req);
 
   if (!auth.isAuthenticated || !auth.userId) {
     return res.status(401).json({ message: "Please login first" });
   }
 
+  const slug = req.params.slug;
+  if (!isValidMangaId(slug)) {
+    return res.status(400).json({ message: "Invalid manga identifier" });
+  }
+
   try {
     await pool.query(
       "DELETE FROM watchlist WHERE user_id = ? AND slug = ?",
-      [auth.userId, req.params.slug]
+      [auth.userId, slug]
     );
     res.json({ message: "Removed from your list" });
   } catch (err) {
@@ -660,8 +984,9 @@ app.delete("/remove-manga/:slug", async (req, res) => {
     res.status(500).json({ message: "Failed to remove manga" });
   }
 });
+
 // ======================================
-// 9. PAGE & AUTH HELPER ROUTES
+// 10. PAGE, AUTH HELPER & ERROR ROUTES
 // ======================================
 
 app.get("/", (req, res) => {
@@ -672,9 +997,17 @@ app.get("/error", (req, res) => {
   res.send("Login Failed. Please try again.");
 });
 
+app.use((err, req, res, next) => {
+  if (err?.type === "entity.parse.failed") {
+    return res.status(400).json({ message: "Invalid JSON payload" });
+  }
+  console.error("Unhandled server error:", err?.message || err);
+  if (res.headersSent) return next(err);
+  return res.status(err?.status || 500).json({ message: "Internal server error" });
+});
 
 // ======================================
-// 10. START SERVER
+// 11. START SERVER
 // ======================================
 
 app.listen(port, () => {

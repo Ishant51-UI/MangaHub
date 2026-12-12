@@ -2,6 +2,43 @@
 // 1. PARAMS, STATE & DOM ELEMENTS
 // ======================================
 
+const PLACEHOLDER_IMG =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+function safeStorageGet(key, fallback = null) {
+  try {
+    const val = localStorage.getItem(key);
+    return val !== null ? val : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeStorageSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function safeImageUrl(url) {
+  if (typeof url !== "string" || !url) return PLACEHOLDER_IMG;
+  if (url.startsWith("/api/proxy-image?") || url.startsWith("/uploads/") || url.startsWith("https://")) {
+    return url;
+  }
+  return PLACEHOLDER_IMG;
+}
+
 const params = new URLSearchParams(window.location.search);
 const mangaId = params.get("id");
 let activeChapter = params.get("chapter");
@@ -12,10 +49,13 @@ let colorizedPages = new Map();  // pageIdx -> coloredUrl (session-only per chap
 let isColorizedView = false;
 let isColorizing = false;
 
-let readingMode = localStorage.getItem("mh_reader_mode") || "strip"; // "strip" | "single"
-let readingDir = localStorage.getItem("mh_reader_dir") || "ltr";     // "ltr" | "rtl"
+let readingMode = safeStorageGet("mh_reader_mode", "strip"); // "strip" | "single"
+if (readingMode !== "strip" && readingMode !== "single") readingMode = "strip";
+let readingDir = safeStorageGet("mh_reader_dir", "ltr");     // "ltr" | "rtl"
+if (readingDir !== "ltr" && readingDir !== "rtl") readingDir = "ltr";
+
 const fitModes = ["width", "height", "original"];
-let fitIndex = Math.max(0, fitModes.indexOf(localStorage.getItem("mh_reader_fit") || "width"));
+let fitIndex = Math.max(0, fitModes.indexOf(safeStorageGet("mh_reader_fit", "width")));
 let currentPageIdx = 0;
 let preloadedNextChapter = null;
 
@@ -45,6 +85,13 @@ const tapRight = document.getElementById("tap-right");
 const toastEl = document.getElementById("ai-status-toast");
 const pagePill = document.getElementById("page-counter-pill");
 const progressFill = document.getElementById("reading-progress-fill");
+
+// Restore saved brightness preference
+const savedBrightness = Number(safeStorageGet("mh_reader_brightness", "100"));
+if (brightnessSlider && pagesEl && Number.isFinite(savedBrightness) && savedBrightness >= 50 && savedBrightness <= 100) {
+  brightnessSlider.value = String(savedBrightness);
+  pagesEl.style.filter = `brightness(${savedBrightness}%)`;
+}
 
 // ======================================
 // 2. DISPLAY PREFERENCES & RENDERING
@@ -81,11 +128,12 @@ function renderPages() {
 
   if (readingMode === "single") {
     currentPageIdx = Math.max(0, Math.min(originalPages.length - 1, currentPageIdx));
-    const src = (isColorizedView && colorizedPages.get(currentPageIdx)) || originalPages[currentPageIdx].image_path;
+    const rawSrc = (isColorizedView && colorizedPages.get(currentPageIdx)) || originalPages[currentPageIdx].image_path;
+    const src = safeImageUrl(rawSrc);
 
     pagesEl.innerHTML = `
       <img
-        src="${src}"
+        src="${escapeHtml(src)}"
         data-page-idx="${currentPageIdx}"
         class="reader-image"
         alt="Page ${currentPageIdx + 1}"
@@ -95,10 +143,11 @@ function renderPages() {
   } else {
     pagesEl.innerHTML = originalPages
       .map((page, idx) => {
-        const src = (isColorizedView && colorizedPages.get(idx)) || page.image_path;
+        const rawSrc = (isColorizedView && colorizedPages.get(idx)) || page.image_path;
+        const src = safeImageUrl(rawSrc);
         return `
           <img
-            src="${src}"
+            src="${escapeHtml(src)}"
             data-page-idx="${idx}"
             class="reader-image"
             alt="Page ${idx + 1}"
@@ -122,7 +171,7 @@ function updateProgressUI(pageNum, total) {
   }
 
   if (mangaId && activeChapter && total > 0) {
-    localStorage.setItem(
+    safeStorageSet(
       `mh_progress_${mangaId}`,
       JSON.stringify({
         chapter: String(activeChapter),
@@ -132,7 +181,6 @@ function updateProgressUI(pageNum, total) {
     );
   }
 
-  // Silently preload next chapter once user crosses 75%
   if (pct >= 75) {
     preloadNextChapter();
   }
@@ -183,21 +231,21 @@ async function colorizeSinglePage(idx) {
   if (!res.ok) throw new Error("Colorizer unavailable");
 
   const data = await res.json();
-  if (data.coloredUrl) {
-    colorizedPages.set(idx, data.coloredUrl);
+  const safeUrl = safeImageUrl(data.coloredUrl);
+  if (data.coloredUrl && safeUrl !== PLACEHOLDER_IMG) {
+    colorizedPages.set(idx, safeUrl);
     const imgEl = pagesEl?.querySelector(`img[data-page-idx="${idx}"]`);
     if (imgEl && isColorizedView) {
-      imgEl.src = data.coloredUrl;
+      imgEl.src = safeUrl;
     }
-    return data.coloredUrl;
+    return safeUrl;
   }
   return null;
 }
 
 async function toggleChapterColorization() {
-  if (!originalPages.length) return;
+  if (!originalPages.length || !colorizeBtn) return;
 
-  // Instant toggle between AI Color and Original B&W (even while remaining pages finish)
   if (colorizedPages.size > 0) {
     isColorizedView = !isColorizedView;
     colorizeBtn.classList.toggle("colorized-on", isColorizedView);
@@ -224,11 +272,10 @@ async function toggleChapterColorization() {
   let completedCount = 0;
   let failedCount = 0;
 
-  // Always pick the page closest to the user's current reading position (favoring forward pages)
   function pickNextPageIndex() {
     if (pending.size === 0) return null;
 
-    const anchor = typeof currentPageIndex === "number" ? currentPageIndex : 0;
+    const anchor = typeof currentPageIdx === "number" ? currentPageIdx : 0;
     let bestIdx = null;
     let bestScore = Infinity;
 
@@ -268,7 +315,6 @@ async function toggleChapterColorization() {
         }
       }
 
-      // Abort early if the first 3 attempts all failed
       if (completedCount === 0 && failedCount >= Math.min(3, originalPages.length)) {
         throw new Error("Colorizer service unavailable");
       }
@@ -330,11 +376,14 @@ async function preloadNextChapter() {
 
   preloadedNextChapter = String(next.chapter);
   try {
-    const res = await fetch(`/api/manga/${encodeURIComponent(mangaId)}/chapter/${encodeURIComponent(next.chapter)}`);
+    const res = await fetch(
+      `/api/manga/${encodeURIComponent(mangaId)}/chapter/${encodeURIComponent(next.chapter)}`
+    );
+    if (!res.ok) return;
     const data = await res.json();
     (data.pages || []).slice(0, 4).forEach(p => {
       const img = new Image();
-      img.src = p.image_path;
+      img.src = safeImageUrl(p.image_path);
     });
   } catch (_) {}
 }
@@ -343,7 +392,6 @@ async function loadChapter(chapterNumber, pushUrl = true) {
   activeChapter = String(chapterNumber);
   currentPageIdx = 0;
 
-  // Always reset AI coloring back to default B&W when changing chapters
   resetChapterColorSession();
 
   if (pushUrl) {
@@ -357,7 +405,9 @@ async function loadChapter(chapterNumber, pushUrl = true) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 
   try {
-    const res = await fetch(`/api/manga/${encodeURIComponent(mangaId)}/chapter/${encodeURIComponent(activeChapter)}`);
+    const res = await fetch(
+      `/api/manga/${encodeURIComponent(mangaId)}/chapter/${encodeURIComponent(activeChapter)}`
+    );
     if (!res.ok) throw new Error("Chapter not found");
 
     const data = await res.json();
@@ -375,9 +425,8 @@ async function loadChapter(chapterNumber, pushUrl = true) {
       return;
     }
 
-    // Resume saved page if reopening the same chapter
     try {
-      const saved = JSON.parse(localStorage.getItem(`mh_progress_${mangaId}`) || "null");
+      const saved = JSON.parse(safeStorageGet(`mh_progress_${mangaId}`, "null") || "null");
       if (saved && String(saved.chapter) === activeChapter && saved.page > 1) {
         currentPageIdx = Math.min(originalPages.length - 1, saved.page - 1);
       }
@@ -386,13 +435,17 @@ async function loadChapter(chapterNumber, pushUrl = true) {
     renderPages();
 
     if (readingMode === "strip" && currentPageIdx > 0 && pagesEl) {
-      requestAnimationFrame(() => {
-        const targetImg = pagesEl.querySelector(`img[data-page-idx="${currentPageIdx}"]`);
-        if (targetImg) targetImg.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
+      const targetImg = pagesEl.querySelector(`img[data-page-idx="${currentPageIdx}"]`);
+      if (targetImg) {
+        const scrollToTarget = () => targetImg.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (targetImg.complete) {
+          requestAnimationFrame(scrollToTarget);
+        } else {
+          targetImg.addEventListener("load", scrollToTarget, { once: true });
+        }
+      }
     }
 
-    // Increment persistent TiDB view count
     fetch(`/views/${encodeURIComponent(mangaId)}/increment`, { method: "POST" }).catch(() => {});
   } catch (err) {
     console.error(err);
@@ -406,15 +459,16 @@ async function loadChapter(chapterNumber, pushUrl = true) {
 async function initReader() {
   if (!mangaId) {
     if (titleEl) titleEl.textContent = "Manga Not Specified";
+    if (pagesEl) pagesEl.innerHTML = `<p class="reader-empty">No manga selected. Return to the home page to pick a title.</p>`;
     return;
   }
 
   try {
     const res = await fetch(`/api/manga/${encodeURIComponent(mangaId)}`);
+    if (!res.ok) throw new Error(`Failed to fetch chapters (${res.status})`);
     const mangaData = await res.json();
     const rawChapters = Array.isArray(mangaData.chapters) ? mangaData.chapters : [];
 
-    // Deduplicate & sort chapters ascending (supports decimal chapters like 10.5)
     const seen = new Set();
     chapterList = rawChapters
       .filter(ch => {
@@ -423,12 +477,23 @@ async function initReader() {
         seen.add(key);
         return true;
       })
-      .sort((a, b) => parseFloat(a.chapter) - parseFloat(b.chapter));
+      .sort((a, b) => {
+        const numA = Number.parseFloat(a.chapter);
+        const numB = Number.parseFloat(b.chapter);
+        if (Number.isFinite(numA) && Number.isFinite(numB) && numA !== numB) return numA - numB;
+        if (Number.isFinite(numA) && !Number.isFinite(numB)) return -1;
+        if (!Number.isFinite(numA) && Number.isFinite(numB)) return 1;
+        return String(a.chapter).localeCompare(String(b.chapter));
+      });
 
     if (chapterSelect) {
-      chapterSelect.innerHTML = chapterList
-        .map(ch => `<option value="${ch.chapter}">Chapter ${ch.chapter}${ch.title ? ` — ${ch.title}` : ""}</option>`)
-        .join("");
+      chapterSelect.textContent = "";
+      chapterList.forEach(ch => {
+        const opt = document.createElement("option");
+        opt.value = String(ch.chapter);
+        opt.textContent = `Chapter ${ch.chapter}${ch.title ? ` — ${ch.title}` : ""}`;
+        chapterSelect.appendChild(opt);
+      });
     }
 
     if (!activeChapter && chapterList.length > 0) {
@@ -492,7 +557,7 @@ if (chapterSelect) {
 if (modeBtn) {
   modeBtn.addEventListener("click", () => {
     readingMode = readingMode === "strip" ? "single" : "strip";
-    localStorage.setItem("mh_reader_mode", readingMode);
+    safeStorageSet("mh_reader_mode", readingMode);
     applyDisplayPreferences();
   });
 }
@@ -500,7 +565,7 @@ if (modeBtn) {
 if (dirBtn) {
   dirBtn.addEventListener("click", () => {
     readingDir = readingDir === "ltr" ? "rtl" : "ltr";
-    localStorage.setItem("mh_reader_dir", readingDir);
+    safeStorageSet("mh_reader_dir", readingDir);
     dirBtn.textContent = `Dir: ${readingDir.toUpperCase()}`;
   });
 }
@@ -508,7 +573,7 @@ if (dirBtn) {
 if (fitBtn) {
   fitBtn.addEventListener("click", () => {
     fitIndex = (fitIndex + 1) % fitModes.length;
-    localStorage.setItem("mh_reader_fit", fitModes[fitIndex]);
+    safeStorageSet("mh_reader_fit", fitModes[fitIndex]);
     applyDisplayPreferences();
   });
 }
@@ -516,6 +581,7 @@ if (fitBtn) {
 if (brightnessSlider && pagesEl) {
   brightnessSlider.addEventListener("input", e => {
     pagesEl.style.filter = `brightness(${e.target.value}%)`;
+    safeStorageSet("mh_reader_brightness", String(e.target.value));
   });
 }
 
@@ -523,7 +589,6 @@ if (colorizeBtn) {
   colorizeBtn.addEventListener("click", toggleChapterColorization);
 }
 
-// Single-page tap zones
 if (tapLeft) {
   tapLeft.addEventListener("click", () => stepPage(readingDir === "ltr" ? -1 : 1));
 }
@@ -534,7 +599,6 @@ if (tapCenter && hud) {
   tapCenter.addEventListener("click", () => hud.classList.toggle("hud-hidden"));
 }
 
-// Keyboard shortcuts: Left/Right flip pages in Single-Page mode or switch chapters in Long Strip mode
 document.addEventListener("keydown", e => {
   if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
 
@@ -548,32 +612,56 @@ document.addEventListener("keydown", e => {
   }
 });
 
-// Scroll tracking: auto-hide HUD & update visible page progress
 let lastScrollY = window.scrollY;
+let scrollTicking = false;
+
 window.addEventListener(
   "scroll",
   () => {
-    const currentY = window.scrollY;
-    if (hud) {
-      if (currentY > lastScrollY + 18 && currentY > 140) {
-        hud.classList.add("hud-hidden");
-      } else if (currentY < lastScrollY - 12 || currentY <= 80) {
-        hud.classList.remove("hud-hidden");
-      }
-    }
-    lastScrollY = currentY;
+    if (scrollTicking) return;
+    scrollTicking = true;
 
-    if (readingMode === "strip" && originalPages.length > 0 && pagesEl) {
-      const imgs = pagesEl.querySelectorAll(".reader-image");
-      const midScreen = window.innerHeight * 0.45;
-      imgs.forEach((img, idx) => {
-        const rect = img.getBoundingClientRect();
-        if (rect.top <= midScreen && rect.bottom >= midScreen) {
-          currentPageIdx = idx;
-          updateProgressUI(idx + 1, originalPages.length);
+    requestAnimationFrame(() => {
+      scrollTicking = false;
+      const currentY = window.scrollY;
+
+      if (hud) {
+        if (currentY > lastScrollY + 18 && currentY > 140) {
+          hud.classList.add("hud-hidden");
+        } else if (currentY < lastScrollY - 12 || currentY <= 80) {
+          hud.classList.remove("hud-hidden");
         }
-      });
-    }
+      }
+      lastScrollY = currentY;
+
+      if (readingMode === "strip" && originalPages.length > 0 && pagesEl) {
+        const imgs = pagesEl.querySelectorAll(".reader-image");
+        if (!imgs.length) return;
+
+        const atBottom =
+          window.innerHeight + currentY >= document.documentElement.scrollHeight - 40;
+        if (atBottom) {
+          const lastIdx = imgs.length - 1;
+          if (currentPageIdx !== lastIdx) {
+            currentPageIdx = lastIdx;
+            updateProgressUI(lastIdx + 1, originalPages.length);
+          }
+          return;
+        }
+
+        const midScreen = window.innerHeight * 0.45;
+        for (let idx = 0; idx < imgs.length; idx++) {
+          const rect = imgs[idx].getBoundingClientRect();
+          if (rect.top <= midScreen && rect.bottom >= midScreen) {
+            if (currentPageIdx !== idx) {
+              currentPageIdx = idx;
+              updateProgressUI(idx + 1, originalPages.length);
+            }
+            break;
+          }
+        }
+      }
+    });
   },
   { passive: true }
 );
@@ -584,5 +672,4 @@ window.addEventListener("popstate", e => {
   }
 });
 
-// Initialize reader
 initReader();

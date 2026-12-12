@@ -4,13 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Manga Hub</title>
-  <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/css/main.css">
   <link rel="stylesheet" href="/css/header.css">
   <link rel="stylesheet" href="/css/hero.css">
   <link rel="stylesheet" href="/css/featured.css">
   <link rel="stylesheet" href="/css/footer.css">
   <link rel="stylesheet" href="/css/manga.css">
+  <link rel="stylesheet" href="/css/responsive.css">
 </head>
 
 <body>
@@ -21,7 +21,7 @@
 
     <nav>
       <a href="#popular-manga">All Manga</a>
-      <a href="#">App</a>
+      <a href="#featured">Featured</a>
 
       <button id="login-btn" type="button">Login</button>
       <div id="user-button" style="display: none;"></div>
@@ -75,36 +75,36 @@
 
         <!-- SLIDE 1 -->
        <div class="featured-slide active">
-  <img src="" alt="Featured Manga">
+  <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Featured Manga">
   <div class="featured-info">
     <span>FEATURED SERIES</span>
     <h2>Loading Featured...</h2>
     <p>Discover top rated stories from MangaDex.</p>
-    <a href="#">Read Now</a>
+    <a href="#featured">Read Now</a>
   </div>
 </div>
 
         <!-- SLIDE 2 -->
         <div class="featured-slide">
-          <img src="" alt="Featured Manga">
+          <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Featured Manga">
 
           <div class="featured-info">
             <span>EDITOR'S PICK</span>
             <h2>Loading Featured...</h2>
             <p>Discover another amazing manga adventure.</p>
-            <a href="#">Read Now</a>
+            <a href="#featured">Read Now</a>
           </div>
         </div>
 
         <!-- SLIDE 3 -->
         <div class="featured-slide">
-          <img src="" alt="Featured Manga">
+          <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Featured Manga">
 
           <div class="featured-info">
             <span>YOU SHOULD READ</span>
             <h2>Loading Featured...</h2>
             <p>Explore another world filled with unforgettable stories.</p>
-            <a href="#">Read Now</a>
+            <a href="#featured">Read Now</a>
           </div>
         </div>
 
@@ -115,7 +115,7 @@
     <!-- POPULAR MANGA CAROUSEL -->
     <section class="manga-section">
       <div class="trending-section" id="popular-manga">
-        <h2>POPULAR MANGA</h2>
+        <h2 class="section-title">POPULAR MANGA</h2>
       </div>
 
       <div class="manga-carousel">
@@ -123,7 +123,7 @@
 
         <div class="manga-grid">
           <div class="manga-card">
-            <img src="" alt="Loading">
+            <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Loading">
             <h3>Loading Manga...</h3>
             <p>Please wait</p>
           </div>
@@ -142,7 +142,7 @@
 
         <div class="manga-grid">
           <div class="manga-card">
-            <img src="" alt="Loading">
+            <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Loading">
             <h3>Loading Manga...</h3>
             <p>Please wait</p>
           </div>
@@ -154,7 +154,7 @@
 
   </main>
 
-  <footer class="site-footer">
+  <footer class="site-footer" id="about">
 
     <div class="footer-content">
 
@@ -186,8 +186,8 @@
       <!-- Contact -->
       <div class="footer-links">
         <h3>About</h3>
-        <a href="mailto:your-email@example.com">Contact Us</a>
-        <a href="#">About Manga Hub</a>
+        <a href="#featured">Discover Series</a>
+        <a href="#about">About Manga Hub</a>
       </div>
 
     </div>
