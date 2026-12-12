@@ -3,168 +3,116 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Manga Reader</title>
-<link rel="stylesheet" href="/css/reader.css">
-<link rel="stylesheet" href="/css/header.css">
-<link rel="stylesheet" href="/css/footer.css">
+  <title>Manga Reader — Manga Hub</title>
+  <link rel="stylesheet" href="/css/reader.css">
+  <link rel="stylesheet" href="/css/header.css">
+  <link rel="stylesheet" href="/css/footer.css">
 </head>
 <body class="reader-body">
 
   <header>
     <h1>Manga Hub</h1>
-
     <nav>
       <a href="/">Home</a>
       <a href="/watchlist.html">My Manga List</a>
     </nav>
   </header>
-  <div class="reader-top-bar">
-    <button onclick="history.back()" class="reader-btn">← Back</button>
-    <h2 id="reader-title"></h2>
-    <button onclick="window.scrollTo({ top: 0, behavior: 'smooth' })" class="reader-btn">↑ Top</button>
+
+  <!-- Sticky Auto-Hiding Reader Toolbar -->
+  <div class="reader-hud" id="reader-hud">
+    <div class="reader-top-bar">
+      <button id="back-details-btn" class="reader-btn">← Details</button>
+      <h2 id="reader-title">Loading chapter...</h2>
+      <button id="scroll-top-btn" class="reader-btn">↑ Top</button>
+    </div>
+
+    <div class="reader-controls-row">
+      <button id="prev-chapter-btn" class="reader-btn" disabled>← Prev</button>
+      <select id="chapter-select" class="reader-select" aria-label="Select Chapter"></select>
+      <button id="next-chapter-btn" class="reader-btn" disabled>Next →</button>
+
+      <button id="mode-toggle-btn" class="reader-btn" title="Switch Long Strip / Single Page">Mode: Long Strip</button>
+      <button id="direction-toggle-btn" class="reader-btn" title="Reading Direction">Dir: LTR</button>
+      <button id="fit-toggle-btn" class="reader-btn" title="Image Sizing">Fit: Width</button>
+
+      <label class="dimmer-control" title="Dim bright pages at night">
+        <span>Brightness</span>
+        <input type="range" id="brightness-slider" min="50" max="100" value="100">
+      </label>
+
+      <button id="ai-colorize-btn" class="reader-btn ai-color-btn" title="Colorize this chapter for this reading session">
+        ✨ Colorize Chapter
+      </button>
+    </div>
   </div>
 
-  <div class="chapter-navigation">
-    <button id="prev-chapter-btn" class="chapter-btn">Previous Chapter</button>
-    <button id="next-chapter-btn" class="chapter-btn">Next Chapter</button>
+  <!-- Single-Page Mode Tap Zones -->
+  <div class="tap-zones" id="tap-zones">
+    <div class="tap-zone" id="tap-left" title="Previous / Next Page"></div>
+    <div class="tap-zone" id="tap-center" title="Toggle Controls"></div>
+    <div class="tap-zone" id="tap-right" title="Next / Previous Page"></div>
   </div>
 
-  <div class="reader-container">
-    <div class="reader-pages" id="reader-pages"></div>
-  </div>
+  <!-- Reader Stage -->
+  <main class="reader-container" id="reader-container">
+    <div class="reader-pages mode-strip fit-width" id="reader-pages"></div>
+  </main>
 
   <div class="reader-footer">
     <p>You reached the end of the chapter</p>
     <div class="footer-buttons">
-      <button onclick="window.scrollTo({ top: 0, behavior: 'smooth' })" class="reader-btn">Back To Top</button>
-      <button id="next-footer-btn" class="reader-btn">Next Chapter</button>
+      <button id="footer-top-btn" class="reader-btn">Back To Top</button>
+      <button id="next-footer-btn" class="reader-btn" disabled>Next Chapter</button>
     </div>
   </div>
-  <div class="reader-container">
-    <h2 id="reader-title"></h2>
 
-    <div class="reader-pages" id="reader-pages"></div>
+  <div class="ai-status-toast" id="ai-status-toast"></div>
+  <div class="page-counter-pill" id="page-counter-pill">Page 0 / 0</div>
+  <div class="reading-progress-track">
+    <div class="reading-progress-fill" id="reading-progress-fill"></div>
   </div>
+
   <footer class="site-footer">
     <div class="footer-content">
+      <div class="footer-brand">
+        <h2>Manga <span>Hub</span></h2>
+        <p>
+          Discover new worlds, explore legendary stories,
+          and enjoy your favourite manga — all in one place.
+        </p>
+      </div>
 
-        <!-- Brand -->
-        <div class="footer-brand">
-            <h2>Manga <span>Hub</span></h2>
-            <p>
-                Discover new worlds, explore legendary stories,
-                and enjoy your favourite manga — all in one place.
-            </p>
-        </div>
+      <div class="footer-links">
+        <h3>Quick Links</h3>
+        <a href="/">Home</a>
+        <a href="/#popular-manga">Browse Manga</a>
+        <a href="/watchlist.html">My Watchlist</a>
+      </div>
 
-        <!-- Quick Links -->
-        <div class="footer-links">
-            <h3>Quick Links</h3>
-            <a href="/">Home</a>
-            <a href="/#popular-manga">Browse Manga</a>
-            <a href="/watchlist.html">My Watchlist</a>
-        </div>
+      <div class="footer-links">
+        <h3>Explore</h3>
+        <a href="/#featured">Featured Manga</a>
+        <a href="/#popular-manga">Popular Manga</a>
+        <a href="/#top-manga">Top Manga</a>
+      </div>
 
-        <!-- Explore -->
-        <div class="footer-links">
-            <h3>Explore</h3>
-            <a href="/#featured">Featured Manga</a>
-            <a href="/#popular-manga">Popular Manga</a>
-            <a href="/#top-manga">Top Manga</a>
-        </div>
-
-        <!-- Contact -->
-        <div class="footer-links">
-            <h3>About</h3>
-            <a href="mailto:your-email@example.com">Contact Us</a>
-            <a href="#">About Manga Hub</a>
-        </div>
-
+      <div class="footer-links">
+        <h3>About</h3>
+        <a href="mailto:your-email@example.com">Contact Us</a>
+        <a href="#">About Manga Hub</a>
+      </div>
     </div>
 
     <div class="footer-bottom">
-        <p>© 2026 Manga Hub. All rights reserved.</p>
-        <p>Made with ❤️ for manga lovers.</p>
+      <p>© 2026 Manga Hub. All rights reserved.</p>
+      <p>Made with ❤️ for manga lovers.</p>
     </div>
-</footer>
+  </footer>
 
-  <script>
-const params = new URLSearchParams(window.location.search);
-const mangaId = params.get("id");
-const chapterId = params.get("chapter");
+  <script src="/js/reader.js"></script>
 
-fetch(`/api/manga/${mangaId}/chapter/${chapterId}`)
-  .then(res => res.json())
-  .then(data => {
-    document.getElementById("reader-title").textContent =
-      `${data.title} - Chapter ${data.chapter}`;
 
-    const container = document.getElementById("reader-pages");
-
-    if (!data.pages || data.pages.length === 0) {
-      container.innerHTML = "<p>No pages found for this chapter.</p>";
-      return;
-    }
-
-    data.pages.forEach(page => {
-      container.innerHTML += `
-        <img src="${page.image_path}" class="reader-image" alt="Manga Page">
-      `;
-    });
-
-    fetch('/increment-view', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ mangaId })
-    });
-  })
-  .catch(err => {
-    console.log(err);
-    document.getElementById("reader-title").textContent = "Chapter Not Found";
-  });
-</script>
-<script>
-const prevBtn = document.getElementById('prev-chapter-btn');
-const nextBtn = document.getElementById('next-chapter-btn');
-const nextFooterBtn = document.getElementById('next-footer-btn');
-
-const currentChapter = parseInt(new URLSearchParams(window.location.search).get("chapter"));
-// const mangaId = new URLSearchParams(window.location.search).get("id");
-
-fetch(`/api/manga/${mangaId}`)
-  .then(res => res.json())
-  .then(data => {
-    const maxChapter = data.chapters.length;
-
-    prevBtn.addEventListener('click', () => {
-      if (currentChapter > 1) {
-        window.location.href = `/reader.html?id=${mangaId}&chapter=${currentChapter - 1}`;
-      }
-    });
-
-    nextBtn.addEventListener('click', () => {
-      if (currentChapter < maxChapter) {
-        window.location.href = `/reader.html?id=${mangaId}&chapter=${currentChapter + 1}`;
-      }
-    });
-
-    nextFooterBtn.addEventListener('click', () => {
-      if (currentChapter < maxChapter) {
-        window.location.href = `/reader.html?id=${mangaId}&chapter=${currentChapter + 1}`;
-      }
-    });
-
-    if (currentChapter <= 1) {
-      prevBtn.disabled = true;
-    }
-
-    if (currentChapter >= maxChapter) {
-      nextBtn.disabled = true;
-      nextFooterBtn.disabled = true;
-    }
-  });
-</script>
+  
 </body>
+
 </html>
