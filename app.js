@@ -296,7 +296,118 @@ app.get("/api/manga/:id/chapter/:chapterNumber", async (req, res) => {
     res.status(500).json({ message: "Failed to load chapter pages" });
   }
 });
+// ======================================
+// PERSISTENT MANGA VIEW COUNTS (TiDB)
+// ======================================
+app.get("/views/:id", async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      "SELECT views FROM manga_views WHERE manga_id = ?",
+      [req.params.id]
+    );
+    res.json({ views: rows.length > 0 ? rows[0].views : 0 });
+  } catch (err) {
+    console.error("Failed to fetch views:", err.message);
+    res.json({ views: 0 });
+  }
+});
 
+app.post("/views/:id/increment", async (req, res) => {
+  try {
+    const mangaId = req.params.id;
+    await pool.query(
+      `INSERT INTO manga_views (manga_id, views)
+       VALUES (?, 1)
+       ON DUPLICATE KEY UPDATE views = views + 1`,
+      [mangaId]
+    );
+
+    const [rows] = await pool.query(
+      "SELECT views FROM manga_views WHERE manga_id = ?",
+      [mangaId]
+    );
+    res.json({ views: rows[0]?.views || 1 });
+  } catch (err) {
+    console.error("Failed to increment views:", err.message);
+    res.status(500).json({ error: "Could not update views" });
+  }
+});
+
+// ======================================
+// AI MANGA PAGE COLORIZATION (GRADIO)
+// ======================================
+const colorCache = new Map();
+const COLOR_CACHE_TTL = 15 * 60 * 1000;
+let cachedGradioClient = null;
+let cachedEndpointInfo = null;
+
+async function getGradioClient() {
+  const spaceId = process.env.HF_COLORIZER_SPACE || "sharky172/manga-light-colorizer";
+  if (!cachedGradioClient) {
+    const { Client } = await import("@gradio/client");
+    cachedGradioClient = await Client.connect(spaceId, {
+      token: process.env.HF_TOKEN || undefined
+    });
+    cachedEndpointInfo = await cachedGradioClient.view_api();
+  }
+  return { client: cachedGradioClient, apiInfo: cachedEndpointInfo };
+}
+
+app.post("/api/colorize-page", async (req, res) => {
+  try {
+    const { imageUrl } = req.body;
+    if (!imageUrl) {
+      return res.status(400).json({ error: "imageUrl is required" });
+    }
+
+    const cached = colorCache.get(imageUrl);
+    if (cached && Date.now() - cached.ts < COLOR_CACHE_TTL) {
+      return res.json({ coloredUrl: cached.url });
+    }
+
+    const fullUrl = imageUrl.startsWith("http")
+      ? imageUrl
+      : `${req.protocol}://${req.get("host")}${imageUrl}`;
+
+    const imgRes = await fetch(fullUrl);
+    if (!imgRes.ok) {
+      throw new Error(`Failed to fetch source manga page (${imgRes.status})`);
+    }
+    const imageBlob = await imgRes.blob();
+
+    const { handle_file } = await import("@gradio/client");
+    const { client, apiInfo } = await getGradioClient();
+
+    const endpoints = apiInfo?.named_endpoints || {};
+    const endpointName = Object.keys(endpoints)[0] || "/predict";
+    const params = endpoints[endpointName]?.parameters || [];
+
+    const payload = params.map((param, idx) => {
+      if (idx === 0) return handle_file(imageBlob);
+      return param.default !== undefined ? param.default : null;
+    });
+
+    const result = await client.predict(
+      endpointName,
+      payload.length > 0 ? payload : [handle_file(imageBlob)]
+    );
+
+    const output = Array.isArray(result.data) ? result.data[0] : result.data;
+    const coloredUrl = typeof output === "string" ? output : output?.url;
+
+    if (!coloredUrl) {
+      throw new Error("Gradio Space returned no output image URL");
+    }
+
+    colorCache.set(imageUrl, { url: coloredUrl, ts: Date.now() });
+    res.json({ coloredUrl });
+  } catch (err) {
+    cachedGradioClient = null;
+    cachedEndpointInfo = null;
+    console.error("Colorization failed:", err.message);
+    res.status(502).json({ error: "Colorization service busy or unavailable" });
+  }
+});
 
 
 // ======================================
