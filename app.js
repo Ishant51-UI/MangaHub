@@ -6,6 +6,7 @@ require("dotenv").config();
 
 const express = require("express");
 const path = require("path");
+const mysql = require("mysql2/promise");
 const { clerkMiddleware, getAuth } = require("@clerk/express");
 
 const app = express();
@@ -16,9 +17,58 @@ const MANGADEX_HEADERS = {
   "User-Agent": "MangaHubApp/1.0 (https://mangahub-1iof.onrender.com)"
 };
 
-// In-memory stores & API cache (prevents rate-limiting & survives without external MySQL)
-const watchlists = {};
-const mangaViews = {};
+// ======================================
+// 2. TIDB CLOUD MYSQL POOL & TABLES
+// ======================================
+
+const dbUrl = process.env.MYSQL_URL || process.env.DATABASE_URL;
+
+const pool = dbUrl
+  ? mysql.createPool({
+      uri: dbUrl,
+      ssl: { rejectUnauthorized: true },
+      waitForConnections: true,
+      connectionLimit: 10
+    })
+  : mysql.createPool({
+      host: process.env.DB_HOST,
+      port: Number(process.env.DB_PORT || 4000),
+      user: process.env.DB_USER,
+      password: process.env.DB_PASSWORD,
+      database: process.env.DB_NAME || "defaultdb",
+      ssl: { rejectUnauthorized: true },
+      waitForConnections: true,
+      connectionLimit: 10
+    });
+
+async function initDatabase() {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS manga_views (
+        manga_id VARCHAR(128) PRIMARY KEY,
+        views INT NOT NULL DEFAULT 0
+      )
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS watchlist (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id VARCHAR(128) NOT NULL,
+        slug VARCHAR(128) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        cover_image TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY unique_user_manga (user_id, slug)
+      )
+    `);
+    console.log("TiDB Cloud tables verified (manga_views, watchlist)");
+  } catch (err) {
+    console.error("TiDB Cloud initialization error:", err.code, err.message);
+  }
+}
+
+initDatabase();
+
+// API response cache (prevents MangaDex rate-limiting)
 const apiCache = new Map();
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
@@ -43,7 +93,7 @@ function extractEnglishText(obj, fallback = "") {
 
 
 // ======================================
-// 2. MIDDLEWARE (Static files BEFORE Clerk)
+// 3. MIDDLEWARE (Static files BEFORE Clerk)
 // ======================================
 
 app.use(express.static(path.join(__dirname, "public")));
@@ -56,8 +106,9 @@ app.use(
   })
 );
 
+
 // ======================================
-// 3. IMAGE PROXY (Bypasses MangaDex Hotlink Block)
+// 4. IMAGE PROXY (Bypasses MangaDex Hotlink Block)
 // ======================================
 
 app.get("/api/proxy-image", async (req, res) => {
@@ -77,7 +128,7 @@ app.get("/api/proxy-image", async (req, res) => {
     const buffer = Buffer.from(await response.arrayBuffer());
 
     res.set("Content-Type", contentType);
-    res.set("Cache-Control", "public, max-age=86400"); // Cache images in browser for 24h
+    res.set("Cache-Control", "public, max-age=86400");
     res.send(buffer);
   } catch (err) {
     console.error("Image proxy error:", err);
@@ -87,28 +138,64 @@ app.get("/api/proxy-image", async (req, res) => {
 
 
 // ======================================
-// 4. VIEW COUNTER ROUTES
+// 5. PERSISTENT VIEW COUNTER ROUTES (TiDB)
 // ======================================
 
-app.post("/increment-view", (req, res) => {
+async function incrementMangaView(mangaId) {
+  await pool.query(
+    `INSERT INTO manga_views (manga_id, views)
+     VALUES (?, 1)
+     ON DUPLICATE KEY UPDATE views = views + 1`,
+    [mangaId]
+  );
+  const [rows] = await pool.query(
+    "SELECT views FROM manga_views WHERE manga_id = ?",
+    [mangaId]
+  );
+  return rows[0]?.views || 1;
+}
+
+app.post("/views/:id/increment", async (req, res) => {
+  try {
+    const views = await incrementMangaView(req.params.id);
+    res.json({ success: true, views });
+  } catch (err) {
+    console.error("POST /views/increment error:", err.code, err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post("/increment-view", async (req, res) => {
   const { mangaId } = req.body;
   if (!mangaId) return res.status(400).json({ success: false });
 
-  mangaViews[mangaId] = (mangaViews[mangaId] || 0) + 1;
-  res.json({ success: true, views: mangaViews[mangaId] });
+  try {
+    const views = await incrementMangaView(mangaId);
+    res.json({ success: true, views });
+  } catch (err) {
+    console.error("POST /increment-view error:", err.code, err.message);
+    res.status(500).json({ success: false });
+  }
 });
 
-app.get("/views/:id", (req, res) => {
-  const mangaId = req.params.id;
-  res.json({ views: mangaViews[mangaId] || 0 });
+app.get("/views/:id", async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      "SELECT views FROM manga_views WHERE manga_id = ?",
+      [req.params.id]
+    );
+    res.json({ views: rows.length > 0 ? rows[0].views : 0 });
+  } catch (err) {
+    console.error("GET /views error:", err.code, err.message);
+    res.json({ views: 0 });
+  }
 });
 
 
 // ======================================
-// 5. MANGADEX CATALOG, DETAILS & CHAPTER ROUTES
+// 6. MANGADEX CATALOG, DETAILS & CHAPTER ROUTES
 // ======================================
 
-// Search or list popular manga (for Home carousels & Search bar)
 app.get("/api/manga", async (req, res) => {
   const search = (req.query.q || "").trim();
   const limit = Math.min(parseInt(req.query.limit, 10) || 12, 24);
@@ -159,8 +246,6 @@ app.get("/api/manga", async (req, res) => {
   }
 });
 
-
-// Get single manga details + English chapters (matches manga-detail.js)
 app.get("/api/manga/:id", async (req, res) => {
   const mangaId = req.params.id;
   const cacheKey = `detail:${mangaId}`;
@@ -191,7 +276,6 @@ app.get("/api/manga/:id", async (req, res) => {
       ? `https://uploads.mangadex.org/covers/${item.id}/${fileName}.512.jpg`
       : "";
 
-// Extract genres, themes, and format badges from MangaDex tags
     const tags = (item.attributes.tags || [])
       .filter(tag => ["genre", "theme", "format"].includes(tag.attributes?.group))
       .map(tag => ({
@@ -206,12 +290,11 @@ app.get("/api/manga/:id", async (req, res) => {
       title: extractEnglishText(item.attributes.title, "Untitled"),
       description: extractEnglishText(item.attributes.description, "No description available."),
       cover_image: rawCover ? `/api/proxy-image?url=${encodeURIComponent(rawCover)}` : "",
-      status: item.attributes.status || "unknown", // e.g., "ongoing", "completed"
+      status: item.attributes.status || "unknown",
       year: item.attributes.year || null,
       tags
     };
 
-    // Deduplicate chapters by chapter number, preferring readable MangaDex-hosted chapters over external links
     const chapterMap = new Map();
 
     for (const ch of feedJson.data || []) {
@@ -219,10 +302,10 @@ app.get("/api/manga/:id", async (req, res) => {
       const isExternal = Boolean(ch.attributes.externalUrl) || ch.attributes.pages === 0;
       const existing = chapterMap.get(chNum);
 
-      // Keep if unseen, or replace an external link with a readable MangaDex chapter
       if (!existing || (existing.isExternal && !isExternal)) {
         chapterMap.set(chNum, {
           id: ch.id,
+          chapter: chNum,
           chapter_number: chNum,
           title: ch.attributes.title || `Chapter ${chNum}`,
           isExternal,
@@ -242,7 +325,6 @@ app.get("/api/manga/:id", async (req, res) => {
   }
 });
 
-// Get chapter pages (matches reader.js: /api/manga/:id/chapter/:chapterNumber)
 app.get("/api/manga/:id/chapter/:chapterNumber", async (req, res) => {
   const { id: mangaId, chapterNumber } = req.params;
   const cacheKey = `pages:${mangaId}:${chapterNumber}`;
@@ -251,7 +333,6 @@ app.get("/api/manga/:id/chapter/:chapterNumber", async (req, res) => {
   if (cached) return res.json(cached);
 
   try {
-    // Reuse cached manga detail if available to find the MangaDex chapter UUID
     let detail = getCached(`detail:${mangaId}`);
     if (!detail) {
       const detailRes = await fetch(`http://localhost:${port}/api/manga/${mangaId}`);
@@ -296,9 +377,12 @@ app.get("/api/manga/:id/chapter/:chapterNumber", async (req, res) => {
     res.status(500).json({ message: "Failed to load chapter pages" });
   }
 });
+
+
 // ======================================
-// AI MANGA PAGE COLORIZATION (GRADIO)
+// 7. AI MANGA PAGE COLORIZATION (GRADIO)
 // ======================================
+
 const colorCache = new Map();
 const COLOR_CACHE_TTL = 15 * 60 * 1000;
 let cachedGradioClient = null;
@@ -312,7 +396,14 @@ async function getGradioClient() {
       token: process.env.HF_TOKEN || undefined
     });
     cachedEndpointInfo = await cachedGradioClient.view_api();
-    console.log("Connected to Gradio Space:", spaceId, "Endpoints:", Object.keys(cachedEndpointInfo?.named_endpoints || {}));
+    console.log(
+      "Connected to Gradio Space:",
+      spaceId,
+      "Named endpoints:",
+      Object.keys(cachedEndpointInfo?.named_endpoints || {}),
+      "Unnamed endpoints:",
+      Object.keys(cachedEndpointInfo?.unnamed_endpoints || {})
+    );
   }
   return { client: cachedGradioClient, apiInfo: cachedEndpointInfo };
 }
@@ -329,18 +420,12 @@ app.post("/api/colorize-page", async (req, res) => {
       return res.json({ coloredUrl: cached.url });
     }
 
+    // Fetch relative proxy routes via localhost so Render doesn't block external hairpin calls
     const fullUrl = imageUrl.startsWith("http")
       ? imageUrl
-      : `${req.protocol}://${req.get("host")}${imageUrl}`;
+      : `http://localhost:${port}${imageUrl}`;
 
-    // Include User-Agent & Referer so MangaDex CDN doesn't block server-side fetch with 403
-    const imgRes = await fetch(fullUrl, {
-      headers: {
-        "User-Agent": "MangaHub/1.0",
-        "Referer": "https://mangadex.org/"
-      }
-    });
-
+    const imgRes = await fetch(fullUrl, { headers: MANGADEX_HEADERS });
     if (!imgRes.ok) {
       throw new Error(`Image fetch failed (${imgRes.status}) for ${fullUrl}`);
     }
@@ -391,70 +476,88 @@ app.post("/api/colorize-page", async (req, res) => {
 
 
 // ======================================
-// 6. WATCHLIST ROUTES (PROTECTED)
+// 8. PERSISTENT WATCHLIST ROUTES (TiDB + CLERK)
 // ======================================
 
-app.post("/save-manga", (req, res) => {
+app.post("/save-manga", async (req, res) => {
   const auth = getAuth(req);
 
   if (!auth.isAuthenticated || !auth.userId) {
-    console.error("Auth failed on /save-manga:", {
-      hasAuthHeader: Boolean(req.headers.authorization),
-      hasSecretKey: Boolean(process.env.CLERK_SECRET_KEY),
-      hasPubKey: Boolean(process.env.CLERK_PUBLISHABLE_KEY),
-      reason: auth.reason || "unauthenticated"
-    });
     return res.status(401).json({
       message: "Please login first (session not verified)"
     });
   }
 
   const userId = auth.userId;
+  const slug = req.body.slug || req.body.id;
+  const title = req.body.title || "Untitled";
+  const coverImage = req.body.cover_image || req.body.coverImage || "";
 
-  if (!watchlists[userId]) {
-    watchlists[userId] = [];
+  if (!slug) {
+    return res.status(400).json({ message: "Invalid manga identifier" });
   }
 
-  const alreadyExists = watchlists[userId].some(
-    manga => manga.slug === req.body.slug || manga.title === req.body.title
-  );
+  try {
+    const [result] = await pool.query(
+      `INSERT IGNORE INTO watchlist (user_id, slug, title, cover_image)
+       VALUES (?, ?, ?, ?)`,
+      [userId, slug, title, coverImage]
+    );
 
-  if (alreadyExists) {
-    return res.json({ message: "Manga already in your list" });
+    if (result.affectedRows === 0) {
+      return res.json({ message: "Manga already in your list" });
+    }
+
+    res.json({ message: "Manga added to your list" });
+  } catch (err) {
+    console.error("POST /save-manga error:", err.code, err.message);
+    res.status(500).json({ message: "Failed to save manga" });
   }
-
-  watchlists[userId].push(req.body);
-  res.json({ message: "Manga added to your list" });
 });
 
-app.get("/watchlist-data", (req, res) => {
+app.get("/watchlist-data", async (req, res) => {
   const auth = getAuth(req);
 
   if (!auth.isAuthenticated || !auth.userId) {
     return res.status(401).json([]);
   }
 
-  res.json(watchlists[auth.userId] || []);
+  try {
+    const [rows] = await pool.query(
+      "SELECT slug, title, cover_image FROM watchlist WHERE user_id = ? ORDER BY created_at DESC",
+      [auth.userId]
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error("GET /watchlist-data error:", err.code, err.message);
+    res.status(500).json([]);
+  }
 });
 
-app.delete("/remove-manga/:slug", (req, res) => {
+app.delete("/remove-manga/:slug", async (req, res) => {
   const auth = getAuth(req);
 
   if (!auth.isAuthenticated || !auth.userId) {
     return res.status(401).json({ message: "Please login first" });
   }
 
-  const slug = req.params.slug;
-  if (watchlists[auth.userId]) {
-    watchlists[auth.userId] = watchlists[auth.userId].filter(m => m.slug !== slug);
+  try {
+    await pool.query(
+      "DELETE FROM watchlist WHERE user_id = ? AND slug = ?",
+      [auth.userId, req.params.slug]
+    );
+    res.json({ message: "Removed from your list" });
+  } catch (err) {
+    console.error("DELETE /remove-manga error:", err.code, err.message);
+    res.status(500).json({ message: "Failed to remove manga" });
   }
-
-  res.json({ message: "Removed from your list" });
 });
 
+
 // ======================================
-// 7. PAGE & AUTH HELPER ROUTES
+// 9. PAGE & AUTH HELPER ROUTES
 // ======================================
+
 app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "home.html"));
 });
@@ -462,8 +565,10 @@ app.get("/", (req, res) => {
 app.get("/error", (req, res) => {
   res.send("Login Failed. Please try again.");
 });
+
+
 // ======================================
-// 8. START SERVER
+// 10. START SERVER
 // ======================================
 
 app.listen(port, () => {
