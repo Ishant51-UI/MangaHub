@@ -580,7 +580,7 @@ function showNextSlide() {
 }
 
 if (slides.length > 1) {
-  setInterval(showNextSlide, 5000);
+  setInterval(showNextSlide, 2000);
 }
 
 // ======================================
