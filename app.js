@@ -382,6 +382,13 @@ app.get("/api/manga/:id/chapter/:chapterNumber", async (req, res) => {
 // 7. AI MANGA PAGE COLORIZATION (GRADIO)
 // ======================================
 
+let sharp = null;
+try {
+  sharp = require("sharp");
+} catch {
+  sharp = null;
+}
+
 const colorCache = new Map();
 const rawImageCache = new Map();
 const COLOR_CACHE_TTL = 15 * 60 * 1000;
@@ -390,26 +397,46 @@ const RAW_CACHE_TTL = 5 * 60 * 1000;
 let workingSpaceId = null;
 let cachedGradioClient = null;
 let cachedEndpointInfo = null;
-let warmupPromise = null;
+let connectPromise = null;
+let gradioQueue = Promise.resolve();
 
 const CANDIDATE_SPACES = [
   process.env.HF_COLORIZER_SPACE,
   "sharky172/manga-light-colorizer"
 ].filter(Boolean);
 
+// Serialize Gradio Space calls so public Spaces with concurrency_limit=1 don't reject bursts
+function enqueueGradioJob(fn) {
+  const next = gradioQueue.then(() => fn());
+  gradioQueue = next.catch(() => {});
+  return next;
+}
+
 async function connectToSpace(spaceId) {
   if (cachedGradioClient && workingSpaceId === spaceId) {
     return { client: cachedGradioClient, apiInfo: cachedEndpointInfo };
   }
-  const { Client } = await import("@gradio/client");
-  const client = await Client.connect(spaceId, {
-    token: process.env.HF_TOKEN || undefined
-  });
-  const apiInfo = await client.view_api();
-  workingSpaceId = spaceId;
-  cachedGradioClient = client;
-  cachedEndpointInfo = apiInfo;
-  return { client, apiInfo };
+  if (connectPromise) {
+    return connectPromise;
+  }
+
+  connectPromise = (async () => {
+    try {
+      const { Client } = await import("@gradio/client");
+      const client = await Client.connect(spaceId, {
+        token: process.env.HF_TOKEN || undefined
+      });
+      const apiInfo = await client.view_api();
+      workingSpaceId = spaceId;
+      cachedGradioClient = client;
+      cachedEndpointInfo = apiInfo;
+      return { client, apiInfo };
+    } finally {
+      connectPromise = null;
+    }
+  })();
+
+  return connectPromise;
 }
 
 async function runColorizerOnSpace(spaceId, imageBlob, handle_file) {
@@ -449,33 +476,22 @@ async function runColorizerOnSpace(spaceId, imageBlob, handle_file) {
   return await client.predict(0, [handle_file(imageBlob)]);
 }
 
-// Pre-warm the Gradio Space connection in the background when a user opens the reader
 app.get("/api/colorizer-warmup", async (req, res) => {
   res.json({ warming: true });
+  if (cachedGradioClient || connectPromise) return;
 
-  if (cachedGradioClient || warmupPromise) return;
+  const spaceId = [...new Set(CANDIDATE_SPACES)][0];
+  if (!spaceId) return;
 
-  const spaces = [...new Set(CANDIDATE_SPACES)];
-  warmupPromise = (async () => {
-    for (const spaceId of spaces) {
-      try {
-        await connectToSpace(spaceId);
-        console.log("Pre-warmed Gradio Space:", spaceId);
-        break;
-      } catch (err) {
-        console.warn("Warmup skipped space:", spaceId, err?.message || err);
-      }
-    }
-    warmupPromise = null;
-  })();
+  connectToSpace(spaceId)
+    .then(() => console.log("Pre-warmed Gradio Space:", spaceId))
+    .catch(err => console.warn("Warmup failed:", spaceId, err?.message || err));
 });
-
-const sharp = require("sharp");
 
 async function fetchRawMangaImageBlob(imageUrl) {
   const cachedRaw = rawImageCache.get(imageUrl);
   if (cachedRaw && Date.now() - cachedRaw.ts < RAW_CACHE_TTL) {
-    return new Blob([cachedRaw.buffer], { type: "image/jpeg" });
+    return new Blob([cachedRaw.buffer], { type: cachedRaw.contentType });
   }
 
   let directUrl = imageUrl;
@@ -485,19 +501,31 @@ async function fetchRawMangaImageBlob(imageUrl) {
     directUrl = `http://localhost:${port}${imageUrl}`;
   }
 
-  const imgRes = await fetch(directUrl, { headers: MANGADEX_HEADERS });
+  const imgRes = await fetch(directUrl, {
+    headers: MANGADEX_HEADERS,
+    signal: AbortSignal.timeout(12000)
+  });
   if (!imgRes.ok) {
     throw new Error(`Image fetch failed (${imgRes.status})`);
   }
 
-  const rawBuffer = Buffer.from(await imgRes.arrayBuffer());
-  const resizedBuffer = await sharp(rawBuffer)
-    .resize({ width: 768, withoutEnlargement: true })
-    .jpeg({ quality: 82 })
-    .toBuffer();
+  let buffer = Buffer.from(await imgRes.arrayBuffer());
+  let contentType = imgRes.headers.get("content-type") || "image/jpeg";
 
-  rawImageCache.set(imageUrl, { buffer: resizedBuffer, contentType: "image/jpeg", ts: Date.now() });
-  return new Blob([resizedBuffer], { type: "image/jpeg" });
+  if (sharp) {
+    try {
+      buffer = await sharp(buffer)
+        .resize({ width: 768, withoutEnlargement: true })
+        .jpeg({ quality: 82 })
+        .toBuffer();
+      contentType = "image/jpeg";
+    } catch (resizeErr) {
+      console.warn("Sharp resize skipped, using original buffer:", resizeErr.message);
+    }
+  }
+
+  rawImageCache.set(imageUrl, { buffer, contentType, ts: Date.now() });
+  return new Blob([buffer], { type: contentType });
 }
 
 app.post("/api/colorize-page", async (req, res) => {
@@ -515,30 +543,24 @@ app.post("/api/colorize-page", async (req, res) => {
     const imageBlob = await fetchRawMangaImageBlob(imageUrl);
     const { handle_file } = await import("@gradio/client");
 
-    const orderedSpaces = workingSpaceId
-      ? [workingSpaceId, ...CANDIDATE_SPACES.filter(s => s !== workingSpaceId)]
-      : [...new Set(CANDIDATE_SPACES)];
-
-    let result = null;
-    let lastError = null;
-
-    for (const spaceId of orderedSpaces) {
-      try {
-        result = await runColorizerOnSpace(spaceId, imageBlob, handle_file);
-        break;
-      } catch (spaceErr) {
-        console.warn(`Space ${spaceId} failed:`, spaceErr?.message || spaceErr);
-        lastError = spaceErr;
-        if (workingSpaceId === spaceId) {
-          workingSpaceId = null;
-          cachedGradioClient = null;
-          cachedEndpointInfo = null;
-        }
-      }
+    const spaceId = workingSpaceId || [...new Set(CANDIDATE_SPACES)][0];
+    if (!spaceId) {
+      throw new Error("No colorizer Space configured");
     }
 
-    if (!result) {
-      throw lastError || new Error("All colorizer Spaces failed");
+    let result;
+    try {
+      result = await enqueueGradioJob(() =>
+        runColorizerOnSpace(spaceId, imageBlob, handle_file)
+      );
+    } catch (spaceErr) {
+      // Reset stale client once and retry once
+      workingSpaceId = null;
+      cachedGradioClient = null;
+      cachedEndpointInfo = null;
+      result = await enqueueGradioJob(() =>
+        runColorizerOnSpace(spaceId, imageBlob, handle_file)
+      );
     }
 
     const output = Array.isArray(result?.data) ? result.data[0] : result?.data;
@@ -551,7 +573,7 @@ app.post("/api/colorize-page", async (req, res) => {
     colorCache.set(imageUrl, { url: coloredUrl, ts: Date.now() });
     res.json({ coloredUrl });
   } catch (err) {
-    console.error("Colorization failed:", err);
+    console.error("Colorization failed:", err?.message || err);
     res.status(502).json({ error: err?.message || "Colorization service busy or unavailable" });
   }
 });
