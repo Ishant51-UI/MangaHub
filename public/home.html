@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/css/footer.css">
   <link rel="stylesheet" href="/css/manga.css">
   <link rel="stylesheet" href="/css/responsive.css">
+  <link rel="stylesheet" href="/css/auth.css">
 </head>
 
 <body>
@@ -199,12 +200,7 @@
 
   </footer>
 
-  <!-- Clerk UI & SDK -->
-  <script
-    defer
-    crossorigin="anonymous"
-    src="https://fun-husky-6768.clerk.accounts.dev/npm/@clerk/ui@1/dist/ui.browser.js">
-  </script>
+  <!-- Clerk Headless JS SDK -->
   <script
     crossorigin="anonymous"
     data-clerk-publishable-key="pk_test_ZnVuLWh1c2t5LTY3NjguY2xlcmsuYWNjb3VudHMuZGV2JA"
@@ -216,7 +212,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.14.2/ScrollTrigger.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.14.2/ScrollToPlugin.min.js"></script>
 
-  <!-- Main Home Script -->
+  <!-- Custom Auth & Main Home Script -->
+  <script src="/auth.js"></script>
   <script src="/script.js"></script>
 </body>
 </html>

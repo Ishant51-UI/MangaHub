@@ -214,11 +214,11 @@ nav button:hover::after {
         white-space: nowrap;
     }
 
-    header nav a {
+    header nav > a {
         display: none;
     }
 
-    header nav button {
+    header nav > button {
         margin-left: 0.5rem;
         font-size: 0.9rem;
         padding: 0.35rem 0.7rem;
@@ -227,7 +227,7 @@ nav button:hover::after {
         background: rgba(230, 57, 70, 0.15);
     }
 
-    header nav button::after {
+    header nav > button::after {
         display: none;
     }
 

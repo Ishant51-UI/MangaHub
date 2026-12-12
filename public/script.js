@@ -489,59 +489,10 @@ document.addEventListener("click", e => {
 loadHomeCatalog();
 
 // ======================================
-// 5. CLERK AUTHENTICATION
+// 5. CLERK AUTHENTICATION (HANDLED BY /auth.js)
 // ======================================
 
-let userButtonMounted = false;
-
-function updateAuthUI() {
-  const loginBtn = document.getElementById("login-btn");
-  const userButton = document.getElementById("user-button");
-
-  if (window.Clerk && Clerk.isSignedIn) {
-    if (loginBtn) loginBtn.style.display = "none";
-
-    if (userButton) {
-      userButton.style.display = "inline-block";
-      if (!userButtonMounted) {
-        Clerk.mountUserButton(userButton);
-        userButtonMounted = true;
-      }
-    }
-  } else {
-    if (window.Clerk && userButton && userButtonMounted) {
-      Clerk.unmountUserButton(userButton);
-      userButtonMounted = false;
-    }
-    if (userButton) userButton.style.display = "none";
-
-    if (loginBtn) {
-      loginBtn.style.display = "inline-block";
-      loginBtn.onclick = () => {
-        if (window.Clerk) Clerk.openSignIn();
-      };
-    }
-  }
-}
-
-window.addEventListener("load", async () => {
-  if (!window.Clerk) return;
-  try {
-    await Clerk.load({
-      ui: {
-        ClerkUI: window.__internal_ClerkUICtor
-      }
-    });
-
-    updateAuthUI();
-
-    Clerk.addListener(() => {
-      updateAuthUI();
-    });
-  } catch (error) {
-    console.error("Clerk failed:", error);
-  }
-});
+// Auth modal, login button, and custom profile menu are managed by public/auth.js.
 
 // ======================================
 // 6. MANGA CAROUSEL

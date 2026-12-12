@@ -230,9 +230,9 @@ if (saveBtn) {
       showToast("No manga selected");
       return;
     }
-    if (!window.Clerk || !Clerk.isSignedIn || !Clerk.session) {
+    if (!window.MangaHubAuth?.isSignedIn()) {
       showToast("Please login first to save manga");
-      if (window.Clerk) Clerk.openSignIn();
+      window.MangaHubAuth?.open("signin");
       return;
     }
 
@@ -243,7 +243,7 @@ if (saveBtn) {
     };
 
     try {
-      const token = await Clerk.session.getToken();
+      const token = await window.MangaHubAuth.getToken();
 
       const res = await fetch("/save-manga", {
         method: "POST",
@@ -269,66 +269,10 @@ if (saveBtn) {
 }
 
 // ======================================
-// 4. CLERK AUTHENTICATION
+// 4. CLERK AUTHENTICATION (HANDLED BY /auth.js)
 // ======================================
 
-let userButtonMounted = false;
-
-function updateAuthUI() {
-  const loginBtn = document.getElementById("login-btn");
-  const userButton = document.getElementById("user-button");
-
-  if (window.Clerk && Clerk.isSignedIn) {
-    if (loginBtn) loginBtn.style.display = "none";
-    if (userButton) {
-      userButton.style.display = "inline-flex";
-      if (!userButtonMounted) {
-        Clerk.mountUserButton(userButton);
-        userButtonMounted = true;
-      }
-    }
-  } else {
-    if (window.Clerk && userButton && userButtonMounted) {
-      Clerk.unmountUserButton(userButton);
-      userButtonMounted = false;
-    }
-    if (userButton) userButton.style.display = "none";
-    if (loginBtn) {
-      loginBtn.style.display = "inline-block";
-      loginBtn.onclick = () => {
-        if (window.Clerk) Clerk.openSignIn();
-      };
-    }
-  }
-}
-
-window.addEventListener("load", async () => {
-  if (!window.Clerk) return;
-  try {
-    await Clerk.load({
-      ui: {
-        ClerkUI: window.__internal_ClerkUICtor
-      },
-      appearance: {
-        baseTheme: window.ClerkThemes?.dark,
-        variables: {
-          colorPrimary: "#e63946",
-          colorBackground: "#1c1c1c",
-          colorInputBackground: "#242424",
-          colorInputText: "#ffffff",
-          colorText: "#ffffff",
-          colorTextSecondary: "#aaaaaa",
-          borderRadius: "8px"
-        }
-      }
-    });
-
-    updateAuthUI();
-    Clerk.addListener(() => updateAuthUI());
-  } catch (err) {
-    console.error("Clerk failed on details page:", err);
-  }
-});
+// Auth modal, login button, and custom profile menu are managed by public/auth.js.
 
 // ======================================
 // 5. GSAP NAVBAR LOGO ANIMATION & GLOW

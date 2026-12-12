@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/css/mangadetail.css">
   <link rel="stylesheet" href="/css/footer.css">
   <link rel="stylesheet" href="/css/responsive.css">
+  <link rel="stylesheet" href="/css/auth.css">
 </head>
 <body>
 
@@ -19,7 +20,7 @@
       <a href="/#popular-manga">All Manga</a>
       <a href="/#featured">Featured</a>
 
-      <button id="login-btn" style="display:none;">Login</button>
+      <button id="login-btn" type="button">Login</button>
       <div id="user-button" style="display:none;"></div>
 
       <span class="hamburger" onclick="toggleSidebar()">&#9776;</span>
@@ -90,12 +91,7 @@
     </div>
   </footer>
 
-  <!-- Real Clerk UI & SDK matching home.html -->
-  <script
-    defer
-    crossorigin="anonymous"
-    src="https://fun-husky-6768.clerk.accounts.dev/npm/@clerk/ui@1/dist/ui.browser.js">
-  </script>
+  <!-- Clerk Headless JS SDK -->
   <script
     crossorigin="anonymous"
     data-clerk-publishable-key="pk_test_ZnVuLWh1c2t5LTY3NjguY2xlcmsuYWNjb3VudHMuZGV2JA"
@@ -105,7 +101,8 @@
   <!-- GSAP Core -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.14.2/gsap.min.js"></script>
 
-  <!-- Manga Details Script (adjust path if inside /js/mangadetails.js) -->
+  <!-- Custom Auth & Manga Details Script -->
+  <script src="/auth.js"></script>
   <script src="/mangadetails.js"></script>
 </body>
 </html>

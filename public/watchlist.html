@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/css/footer.css">
   <link rel="stylesheet" href="/css/watchlist.css">
   <link rel="stylesheet" href="/css/responsive.css">
+  <link rel="stylesheet" href="/css/auth.css">
 </head>
 <body>
 
@@ -77,23 +78,17 @@
     </div>
   </footer>
 
-  <!-- Clerk UI & SDK -->
-  <script
-    defer
-    crossorigin="anonymous"
-    src="https://fun-husky-6768.clerk.accounts.dev/npm/@clerk/ui@1/dist/ui.browser.js">
-  </script>
+  <!-- Clerk Headless JS SDK -->
   <script
     crossorigin="anonymous"
     data-clerk-publishable-key="pk_test_ZnVuLWh1c2t5LTY3NjguY2xlcmsuYWNjb3VudHMuZGV2JA"
     src="https://fun-husky-6768.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js">
   </script>
+  <script src="/auth.js"></script>
 
   <script>
     const PLACEHOLDER_IMG =
       "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
-
-    let userButtonMounted = false;
 
     function safeImageUrl(url) {
       if (typeof url !== "string" || !url) return PLACEHOLDER_IMG;
@@ -107,40 +102,12 @@
       document.getElementById("sidebar")?.classList.toggle("active");
     }
 
-    function updateAuthUI() {
-      const loginBtn = document.getElementById("login-btn");
-      const userButton = document.getElementById("user-button");
-
-      if (window.Clerk && Clerk.isSignedIn) {
-        if (loginBtn) loginBtn.style.display = "none";
-        if (userButton) {
-          userButton.style.display = "inline-flex";
-          if (!userButtonMounted) {
-            Clerk.mountUserButton(userButton);
-            userButtonMounted = true;
-          }
-        }
-      } else {
-        if (window.Clerk && userButton && userButtonMounted) {
-          Clerk.unmountUserButton(userButton);
-          userButtonMounted = false;
-        }
-        if (userButton) userButton.style.display = "none";
-        if (loginBtn) {
-          loginBtn.style.display = "inline-block";
-          loginBtn.onclick = () => {
-            if (window.Clerk) Clerk.openSignIn();
-          };
-        }
-      }
-    }
-
     async function loadWatchlist() {
       const container = document.getElementById("watchlist-container");
       const countEl = document.getElementById("watchlist-count");
       if (!container || !countEl) return;
 
-      if (!window.Clerk || !Clerk.isSignedIn || !Clerk.session) {
+      if (!window.MangaHubAuth?.isSignedIn()) {
         container.className = "";
         countEl.textContent = "";
         container.innerHTML = `
@@ -151,13 +118,13 @@
           </div>
         `;
         document.getElementById("empty-signin-btn")?.addEventListener("click", () => {
-          if (window.Clerk) Clerk.openSignIn();
+          window.MangaHubAuth?.open("signin");
         });
         return;
       }
 
       try {
-        const token = await Clerk.session.getToken();
+        const token = await window.MangaHubAuth.getToken();
         const res = await fetch("/watchlist-data", {
           headers: { Authorization: `Bearer ${token}` }
         });
@@ -255,9 +222,9 @@
     }
 
     async function removeManga(slug) {
-      if (!window.Clerk || !Clerk.session) return;
+      if (!window.MangaHubAuth?.isSignedIn()) return;
       try {
-        const token = await Clerk.session.getToken();
+        const token = await window.MangaHubAuth.getToken();
         const res = await fetch(`/remove-manga/${encodeURIComponent(slug)}`, {
           method: "DELETE",
           headers: { Authorization: `Bearer ${token}` }
@@ -271,22 +238,9 @@
       }
     }
 
-    window.addEventListener("load", async () => {
-      if (!window.Clerk) return;
-      try {
-        await Clerk.load({
-          ui: { ClerkUI: window.__internal_ClerkUICtor }
-        });
-        updateAuthUI();
-        loadWatchlist();
-
-        Clerk.addListener(() => {
-          updateAuthUI();
-          loadWatchlist();
-        });
-      } catch (err) {
-        console.error("Clerk failed on watchlist:", err);
-      }
+    loadWatchlist();
+    window.MangaHubAuth?.onChange(() => {
+      loadWatchlist();
     });
   </script>
 </body>
