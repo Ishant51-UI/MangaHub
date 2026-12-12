@@ -19,7 +19,7 @@ body.reader-body {
    ====================================== */
 .reader-hud {
   position: sticky;
-  top: 0;
+  top: 58px; /* Sits directly underneath header.css sticky navbar */
   z-index: 900;
   background: rgba(16, 16, 16, 0.94);
   backdrop-filter: blur(10px);

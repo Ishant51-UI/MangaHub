@@ -1,8 +1,13 @@
-/* HEADER */
+/* ======================================
+   1. STICKY HEADER & BRAND LOGO
+   ====================================== */
 header {
     position: sticky;
     top: 0;
     z-index: 1000;
+    width: 100%;
+    max-width: 100vw;
+    box-sizing: border-box;
     background: rgba(34, 34, 34, 0.92);
     backdrop-filter: blur(8px);
     color: #fff;
@@ -13,7 +18,6 @@ header {
     animation: slideDown 0.7s ease both;
 }
 
-/* HEADER TITLE */
 header h1 {
     margin: 0;
     font-size: 1.5rem;
@@ -36,7 +40,9 @@ header h1 span {
     will-change: transform, opacity;
 }
 
-/* NAVIGATION */
+/* ======================================
+   2. DESKTOP NAVIGATION & HAMBURGER
+   ====================================== */
 nav {
     display: flex;
     align-items: center;
@@ -78,7 +84,6 @@ nav button:hover::after {
     width: 100%;
 }
 
-/* HAMBURGER */
 .hamburger {
     font-size: 1.5rem;
     cursor: pointer;
@@ -91,45 +96,19 @@ nav button:hover::after {
     color: #e63946;
 }
 
-/* BROWSE BAR
+/* ======================================
+   3. BROWSE / SEARCH BAR & PAGE HEADERS
+   ====================================== */
 .browse-bar {
     background: #1c1c1c;
-    padding: 1rem;
+    padding: 0.45rem 1rem;
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-end;
     align-items: center;
     border-bottom: 1px solid #333;
     animation: fadeUp 0.7s ease 0.15s both;
 }
 
-.browse-bar button {
-    background: #e63946;
-    color: #fff;
-    border: none;
-    border-radius: 6px;
-    padding: 0.65rem 1.2rem;
-    cursor: pointer;
-    transition: background 0.3s ease, transform 0.3s ease;
-}
-
-.browse-bar button:hover {
-    background: #c92e3a;
-    transform: translateY(-2px);
-} */
-
-
-/* BROWSE BAR */
-.browse-bar {
-    background: #1c1c1c;
-    padding:0.45rem 1rem;
-    display: flex;
-    justify-content: flex-end; /* Pushes the search input to the right */
-    align-items: center;
-    border-bottom: 1px solid #333;
-    animation: fadeUp 0.7s ease 0.15s both;
-}
-
-/* SEARCH INPUT */
 .browse-bar input {
     padding: 0.65rem 1rem;
     width: 200px;
@@ -161,7 +140,9 @@ nav button:hover::after {
     animation: fadeUp 0.7s ease 0.3s both;
 }
 
-/* SIDEBAR */
+/* ======================================
+   4. SLIDE-OUT MOBILE SIDEBAR
+   ====================================== */
 .sidebar {
     position: fixed;
     top: 0;
@@ -202,7 +183,10 @@ nav button:hover::after {
     color: white;
     cursor: pointer;
 }
-/* CLERK USER AVATAR */
+
+/* ======================================
+   5. CLERK USER AVATAR
+   ====================================== */
 #user-button {
     display: inline-flex;
     align-items: center;
@@ -215,4 +199,54 @@ nav button:hover::after {
 
 #user-button button::after {
     display: none;
+}
+
+/* ======================================
+   6. MOBILE RESPONSIVE HEADER (ALL PAGES)
+   ====================================== */
+@media (max-width: 768px) {
+    header {
+        padding: 0.75rem 1rem;
+    }
+
+    header h1 {
+        font-size: 1.25rem;
+        white-space: nowrap;
+    }
+
+    header nav a {
+        display: none;
+    }
+
+    header nav button {
+        margin-left: 0.5rem;
+        font-size: 0.9rem;
+        padding: 0.35rem 0.7rem;
+        border: 1px solid #e63946;
+        border-radius: 6px;
+        background: rgba(230, 57, 70, 0.15);
+    }
+
+    header nav button::after {
+        display: none;
+    }
+
+    .hamburger {
+        margin-left: 0.75rem;
+        font-size: 1.4rem;
+        line-height: 1;
+    }
+
+    #user-button {
+        margin-left: 0.5rem;
+    }
+
+    .browse-bar {
+        padding: 0.45rem 0.75rem;
+    }
+
+    .browse-bar input,
+    .browse-bar input:focus {
+        width: 100%;
+    }
 }
