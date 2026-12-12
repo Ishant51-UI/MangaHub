@@ -195,22 +195,25 @@ async function colorizeSinglePage(idx) {
 }
 
 async function toggleChapterColorization() {
-  if (!originalPages.length || isColorizing) return;
+  if (!originalPages.length) return;
 
-  // Instant toggle if already colored during this chapter session
+  // Allow toggling between AI Color and Original B&W anytime (even while remaining pages finish)
   if (colorizedPages.size > 0) {
     isColorizedView = !isColorizedView;
     colorizeBtn.classList.toggle("colorized-on", isColorizedView);
-    colorizeBtn.textContent = isColorizedView
-      ? "🎨 Viewing: AI Color (Switch B&W)"
-      : "✨ Show AI Color";
+    if (!isColorizing) {
+      colorizeBtn.textContent = isColorizedView
+        ? "🎨 Viewing: AI Color (Switch B&W)"
+        : "✨ Show AI Color";
+    }
     renderPages();
     return;
   }
 
+  if (isColorizing) return;
+
   isColorizing = true;
   isColorizedView = true;
-  colorizeBtn.disabled = true;
   colorizeBtn.classList.add("colorized-on");
   colorizeBtn.textContent = `⏳ Colorizing (0/${originalPages.length})...`;
   showToast("Waking AI colorizer — first pages appear shortly...", 0);
@@ -224,24 +227,31 @@ async function toggleChapterColorization() {
       for (let j = i; j < Math.min(i + batchSize, originalPages.length); j++) {
         batch.push(colorizeSinglePage(j));
       }
-      await Promise.all(batch);
+      await Promise.allSettled(batch);
+
+      // If even the first batch failed completely, stop early instead of waiting through 20 pages
+      if (i === 0 && colorizedPages.size === 0) {
+        throw new Error("Colorizer service unavailable");
+      }
 
       const done = Math.min(i + batchSize, originalPages.length);
-      colorizeBtn.textContent = `⏳ Colorizing (${done}/${originalPages.length})...`;
+      if (isColorizedView) {
+        colorizeBtn.textContent = `⏳ Colorizing (${done}/${originalPages.length})...`;
+      }
 
-      if (done <= 2) {
+      if (done <= 2 && colorizedPages.size > 0) {
         showToast("First pages colored! Remaining pages coloring as you read...", 4000);
       }
     }
 
-    colorizeBtn.disabled = false;
-    colorizeBtn.textContent = "🎨 Viewing: AI Color (Switch B&W)";
+    colorizeBtn.textContent = isColorizedView
+      ? "🎨 Viewing: AI Color (Switch B&W)"
+      : "✨ Show AI Color";
     showToast("Chapter colored for this session!", 3000);
   } catch (err) {
     console.error("AI colorization error:", err);
     isColorizedView = false;
     colorizeBtn.classList.remove("colorized-on");
-    colorizeBtn.disabled = false;
     colorizeBtn.textContent = "✨ Colorize Chapter";
     showToast("AI colorizer is busy right now — showing original B&W.", 4000);
   } finally {
@@ -533,3 +543,82 @@ window.addEventListener("popstate", e => {
 
 // Initialize reader
 initReader();
+// ======================================
+// AI MANGA PAGE COLORIZATION (GRADIO)
+// ======================================
+const colorCache = new Map();
+const COLOR_CACHE_TTL = 15 * 60 * 1000; // 15 minutes
+let cachedGradioClient = null;
+let cachedEndpointInfo = null;
+
+async function getGradioClient() {
+  const spaceId = process.env.HF_COLORIZER_SPACE || "qweasdd/manga-colorization-v2";
+  if (!cachedGradioClient) {
+    const { Client } = await import("@gradio/client");
+    cachedGradioClient = await Client.connect(spaceId, {
+      token: process.env.HF_TOKEN || undefined
+    });
+    cachedEndpointInfo = await cachedGradioClient.view_api();
+  }
+  return { client: cachedGradioClient, apiInfo: cachedEndpointInfo };
+}
+
+app.post("/api/colorize-page", async (req, res) => {
+  try {
+    const { imageUrl } = req.body;
+    if (!imageUrl) {
+      return res.status(400).json({ error: "imageUrl is required" });
+    }
+
+    // Serve immediately from 15-minute memory cache if already colored
+    const cached = colorCache.get(imageUrl);
+    if (cached && Date.now() - cached.ts < COLOR_CACHE_TTL) {
+      return res.json({ coloredUrl: cached.url });
+    }
+
+    // Resolve relative proxy URLs (e.g., /api/image-proxy?url=...) to full URLs
+    const fullUrl = imageUrl.startsWith("http")
+      ? imageUrl
+      : `${req.protocol}://${req.get("host")}${imageUrl}`;
+
+    const imgRes = await fetch(fullUrl);
+    if (!imgRes.ok) {
+      throw new Error(`Failed to fetch source manga page (${imgRes.status})`);
+    }
+    const imageBlob = await imgRes.blob();
+
+    const { handle_file } = await import("@gradio/client");
+    const { client, apiInfo } = await getGradioClient();
+
+    // Pick the first named endpoint (usually "/predict" or "/colorize") and fill defaults for extra sliders
+    const endpoints = apiInfo?.named_endpoints || {};
+    const endpointName = Object.keys(endpoints)[0] || "/predict";
+    const params = endpoints[endpointName]?.parameters || [];
+
+    const payload = params.map((param, idx) => {
+      if (idx === 0) return handle_file(imageBlob);
+      return param.default !== undefined ? param.default : null;
+    });
+
+    const result = await client.predict(
+      endpointName,
+      payload.length > 0 ? payload : [handle_file(imageBlob)]
+    );
+
+    const output = Array.isArray(result.data) ? result.data[0] : result.data;
+    const coloredUrl = typeof output === "string" ? output : output?.url;
+
+    if (!coloredUrl) {
+      throw new Error("Gradio Space returned no output image URL");
+    }
+
+    colorCache.set(imageUrl, { url: coloredUrl, ts: Date.now() });
+    res.json({ coloredUrl });
+  } catch (err) {
+    // Reset client connection on failure in case the Space woke up or restarted
+    cachedGradioClient = null;
+    cachedEndpointInfo = null;
+    console.error("Colorization failed:", err.message);
+    res.status(502).json({ error: "Colorization service busy or unavailable" });
+  }
+});
