@@ -579,15 +579,20 @@ app.post("/save-manga", async (req, res) => {
   }
 
   try {
-    const [result] = await pool.query(
-      `INSERT IGNORE INTO watchlist (user_id, slug, title, cover_image)
+    const [existing] = await pool.query(
+      "SELECT id FROM watchlist WHERE user_id = ? AND slug = ? LIMIT 1",
+      [userId, slug]
+    );
+
+    if (existing.length > 0) {
+      return res.json({ message: "Manga already in your list" });
+    }
+
+    await pool.query(
+      `INSERT INTO watchlist (user_id, slug, title, cover_image)
        VALUES (?, ?, ?, ?)`,
       [userId, slug, title, coverImage]
     );
-
-    if (result.affectedRows === 0) {
-      return res.json({ message: "Manga already in your list" });
-    }
 
     res.json({ message: "Manga added to your list" });
   } catch (err) {
@@ -605,7 +610,7 @@ app.get("/watchlist-data", async (req, res) => {
 
   try {
     const [rows] = await pool.query(
-      "SELECT slug, title, cover_image FROM watchlist WHERE user_id = ? ORDER BY created_at DESC",
+      "SELECT slug, title, cover_image FROM watchlist WHERE user_id = ? ORDER BY added_at DESC",
       [auth.userId]
     );
     res.json(rows);
@@ -633,8 +638,6 @@ app.delete("/remove-manga/:slug", async (req, res) => {
     res.status(500).json({ message: "Failed to remove manga" });
   }
 });
-
-
 // ======================================
 // 9. PAGE & AUTH HELPER ROUTES
 // ======================================
