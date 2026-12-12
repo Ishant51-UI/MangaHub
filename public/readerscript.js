@@ -197,7 +197,7 @@ async function colorizeSinglePage(idx) {
 async function toggleChapterColorization() {
   if (!originalPages.length) return;
 
-  // Allow toggling between AI Color and Original B&W anytime (even while remaining pages finish)
+  // Instant toggle between AI Color and Original B&W (even while remaining pages finish)
   if (colorizedPages.size > 0) {
     isColorizedView = !isColorizedView;
     colorizeBtn.classList.toggle("colorized-on", isColorizedView);
@@ -216,32 +216,74 @@ async function toggleChapterColorization() {
   isColorizedView = true;
   colorizeBtn.classList.add("colorized-on");
   colorizeBtn.textContent = `⏳ Colorizing (0/${originalPages.length})...`;
-  showToast("Waking AI colorizer — first pages appear shortly...", 0);
+  showToast("Colorizing visible pages first...", 0);
 
-  try {
-    const batchSize = 2;
-    for (let i = 0; i < originalPages.length; i += batchSize) {
-      if (!isColorizing) return; // Aborted if user changed chapters
+  const pending = new Set(originalPages.map((_, idx) => idx));
+  const inFlight = new Set();
+  const maxConcurrency = 3;
+  let completedCount = 0;
+  let failedCount = 0;
 
-      const batch = [];
-      for (let j = i; j < Math.min(i + batchSize, originalPages.length); j++) {
-        batch.push(colorizeSinglePage(j));
+  // Always pick the page closest to the user's current reading position (favoring forward pages)
+  function pickNextPageIndex() {
+    if (pending.size === 0) return null;
+
+    const anchor = typeof currentPageIndex === "number" ? currentPageIndex : 0;
+    let bestIdx = null;
+    let bestScore = Infinity;
+
+    for (const idx of pending) {
+      if (inFlight.has(idx)) continue;
+      const distance = idx >= anchor ? idx - anchor : (anchor - idx) + 1000;
+      if (distance < bestScore) {
+        bestScore = distance;
+        bestIdx = idx;
       }
-      await Promise.allSettled(batch);
+    }
+    return bestIdx;
+  }
 
-      // If even the first batch failed completely, stop early instead of waiting through 20 pages
-      if (i === 0 && colorizedPages.size === 0) {
+  async function worker() {
+    while (isColorizing && pending.size > 0) {
+      const idx = pickNextPageIndex();
+      if (idx === null) break;
+
+      pending.delete(idx);
+      inFlight.add(idx);
+
+      try {
+        await colorizeSinglePage(idx);
+        completedCount++;
+
+        if (completedCount === 1) {
+          showToast("First page colored! Coloring upcoming pages as you read...", 3500);
+        }
+      } catch {
+        failedCount++;
+      } finally {
+        inFlight.delete(idx);
+        const totalProcessed = completedCount + failedCount;
+        if (isColorizing && isColorizedView) {
+          colorizeBtn.textContent = `⏳ Colorizing (${totalProcessed}/${originalPages.length})...`;
+        }
+      }
+
+      // Abort early if the first 3 attempts all failed
+      if (completedCount === 0 && failedCount >= Math.min(3, originalPages.length)) {
         throw new Error("Colorizer service unavailable");
       }
+    }
+  }
 
-      const done = Math.min(i + batchSize, originalPages.length);
-      if (isColorizedView) {
-        colorizeBtn.textContent = `⏳ Colorizing (${done}/${originalPages.length})...`;
-      }
+  try {
+    const workers = Array.from(
+      { length: Math.min(maxConcurrency, originalPages.length) },
+      () => worker()
+    );
+    await Promise.all(workers);
 
-      if (done <= 2 && colorizedPages.size > 0) {
-        showToast("First pages colored! Remaining pages coloring as you read...", 4000);
-      }
+    if (colorizedPages.size === 0) {
+      throw new Error("Colorizer service unavailable");
     }
 
     colorizeBtn.textContent = isColorizedView
@@ -323,6 +365,7 @@ async function loadChapter(chapterNumber, pushUrl = true) {
     if (titleEl) titleEl.textContent = `${data.title || "Manga"} — Chapter ${data.chapter}`;
 
     originalPages = Array.isArray(data.pages) ? data.pages : [];
+    fetch("/api/colorizer-warmup").catch(() => {});
 
     if (originalPages.length === 0) {
       if (pagesEl) {
